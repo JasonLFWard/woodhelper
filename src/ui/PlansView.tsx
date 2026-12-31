@@ -1,0 +1,219 @@
+import { useMemo } from 'react';
+import { cutList } from '../core/cutlist/cutlist';
+import { buildProject } from '../core/joinery/build';
+import { buySheet, type Purchase } from '../core/nesting/pack';
+import { formatLength, inches } from '../core/units/units';
+import { LengthInput } from './LengthInput';
+import { StockEditor } from './StockEditor';
+import { useStore } from './store';
+
+const money = (value: number) => `$${value.toFixed(2)}`;
+
+export function PlansView() {
+  const project = useStore((s) => s.project);
+  const updateProject = useStore((s) => s.updateProject);
+  const rows = useMemo(() => cutList(project), [project]);
+  const purchases = useMemo(() => buySheet(project, rows), [project, rows]);
+  const show = (mm: number) => formatLength(mm, project.units);
+  // Boards are sold by the foot.
+  const boardLength = (mm: number) => {
+    const count = mm / inches(12);
+    const whole = project.units === 'imperial' && Math.abs(count - Math.round(count)) < 1e-6;
+    return whole ? `${Math.round(count)}'` : show(mm);
+  };
+  const { settings } = project;
+  const { hardware, warnings } = buildProject(project);
+
+  const items = purchases.flatMap((purchase) => {
+    const sizes = new Map<string, { size: string; quantity: number; price?: number; name: string }>();
+    for (const { offer } of purchase.bins) {
+      const size = purchase.kind === 'sheet' ? `${show(offer.length)} × ${show(offer.width)}` : boardLength(offer.length);
+      const entry = sizes.get(size) ?? { size, quantity: 0, price: offer.price, name: purchase.stockName };
+      entry.quantity++;
+      sizes.set(size, entry);
+    }
+    return [...sizes.values()];
+  });
+  const total = items.reduce((sum, item) => sum + item.quantity * (item.price ?? 0), 0);
+  const unpriced = items.some((item) => item.price === undefined);
+  const errors = rows.filter((row) => row.errors.length);
+
+  if (!rows.length) {
+    return (
+      <div className="plans">
+        <p>Nothing to cut yet. Draw something on the Design tab or add a part.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="plans">
+      <div className="row settings">
+        <LengthInput label="Saw kerf" value={settings.kerf} signed onChange={(v) => v !== undefined && updateProject({ settings: { ...settings, kerf: Math.max(0, v) } })} />
+        <LengthInput label="Trim off each board end" value={settings.endTrim} signed onChange={(v) => v !== undefined && updateProject({ settings: { ...settings, endTrim: Math.max(0, v) } })} />
+        <button onClick={() => window.print()}>Print</button>
+      </div>
+      <h1>{project.name}</h1>
+
+      {warnings.map((warning) => (
+        <p key={warning} className="warning">
+          {warning}
+        </p>
+      ))}
+      <h2>Cut list</h2>
+      <table data-testid="cut-list">
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>Qty</th>
+            <th>Stock</th>
+            <th>Length</th>
+            <th>Width</th>
+            <th>Thickness</th>
+            <th>Cuts and notes</th>
+            <th>Used for</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key}>
+              <td>{row.key}</td>
+              <td>{row.quantity}</td>
+              <td>{row.stockName}</td>
+              <td>
+                {show(row.length)}
+                {row.length - row.shortLength > 0.5 && <small> (short side {show(row.shortLength)})</small>}
+              </td>
+              <td>{show(row.width)}</td>
+              <td>{show(row.thickness)}</td>
+              <td>
+                {[...(row.ripped ? [`Rip to ${show(row.width)}`] : []), ...row.cuts, ...(row.grainLocked ? ['Grain along length'] : [])].join('; ')}
+                {row.errors.map((error) => (
+                  <div key={error} className="error">
+                    {error}
+                  </div>
+                ))}
+              </td>
+              <td>{row.labels.join(', ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h2>Shopping list</h2>
+      {errors.length > 0 && (
+        <p className="error">Rows with errors ({errors.map((row) => row.key).join(', ')}) are left out until fixed.</p>
+      )}
+      <table data-testid="buy-sheet">
+        <thead>
+          <tr>
+            <th>Qty</th>
+            <th>Item</th>
+            <th>Size to buy</th>
+            <th>Price each</th>
+            <th>Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={`${item.name} ${item.size}`}>
+              <td>{item.quantity}</td>
+              <td>{item.name}</td>
+              <td>{item.size}</td>
+              <td>{item.price === undefined ? '—' : money(item.price)}</td>
+              <td>{item.price === undefined ? '—' : money(item.price * item.quantity)}</td>
+            </tr>
+          ))}
+        </tbody>
+        {total > 0 && (
+          <tfoot>
+            <tr>
+              <th colSpan={4}>{unpriced ? 'Total of priced items' : 'Total before tax'}</th>
+              <th>{money(total)}</th>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+      {hardware.length > 0 && (
+        <table data-testid="hardware">
+          <thead>
+            <tr>
+              <th>Qty</th>
+              <th>Hardware</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hardware.map((item) => (
+              <tr key={item.name}>
+                <td>{item.count}</td>
+                <td>{item.name}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p>Screws and dowels are listed only for joints set on the Joinery tab. Glue and other hardware are not listed.</p>
+      <div className="stock-settings">
+        {project.stock
+          .filter((stock) => purchases.some((p) => p.stockId === stock.id))
+          .map((stock) => (
+            <StockEditor key={stock.id} stock={stock} />
+          ))}
+      </div>
+
+      <h2>Cutting diagrams</h2>
+      <p>Letters match the cut list. Shaded space is offcut.</p>
+      {purchases.map((purchase) => (
+        <Diagrams key={purchase.stockId} purchase={purchase} show={show} />
+      ))}
+    </div>
+  );
+}
+
+function Diagrams({ purchase, show }: { purchase: Purchase; show: (mm: number) => string }) {
+  const trim = useStore((s) => (purchase.kind === 'board' ? s.project.settings.endTrim : 0));
+  const longest = Math.max(inches(96), ...purchase.bins.map((bin) => bin.offer.length));
+
+  return (
+    <section className="diagrams">
+      {purchase.unplaced.length > 0 && (
+        <p className="error" role="alert">
+          Too big for any {purchase.stockName} size:{' '}
+          {purchase.unplaced.map((item) => `${item.key} (${show(item.length)} × ${show(item.width)})`).join(', ')}
+        </p>
+      )}
+      {purchase.bins.map((bin, i) => (
+        <figure key={i}>
+          <figcaption>
+            {purchase.stockName} #{i + 1}: {show(bin.offer.length)}
+            {purchase.kind === 'sheet' && ` × ${show(bin.offer.width)}`}
+          </figcaption>
+          <svg
+            viewBox={`0 0 ${bin.offer.length} ${bin.offer.width}`}
+            style={{ width: `${(bin.offer.length / longest) * 100}%` }}
+          >
+            <rect className="stock" width={bin.offer.length} height={bin.offer.width} />
+            {bin.placements.map((p, j) => (
+              <g key={j}>
+                <rect className="piece" x={p.x + trim} y={p.y} width={p.length} height={p.width}>
+                  <title>
+                    {p.item.key}: {show(p.item.length)} × {show(p.item.width)}
+                  </title>
+                </rect>
+                <text
+                  x={p.x + trim + p.length / 2}
+                  y={p.y + p.width / 2}
+                  fontSize={Math.min(p.width * 0.7, p.length * 0.5, longest / 60)}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                >
+                  {p.item.key}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </figure>
+      ))}
+    </section>
+  );
+}
