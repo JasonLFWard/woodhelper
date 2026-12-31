@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
-import { cutList } from '../core/cutlist/cutlist';
+import { cutList, type CutRow } from '../core/cutlist/cutlist';
+import { instructions } from '../core/instructions/instructions';
 import { buildProject } from '../core/joinery/build';
 import { buySheet, type Purchase } from '../core/nesting/pack';
 import { formatLength, inches } from '../core/units/units';
 import { LengthInput } from './LengthInput';
+import { useStepImages } from './StepImages';
 import { StockEditor } from './StockEditor';
 import { useStore } from './store';
 
@@ -100,6 +102,7 @@ export function PlansView() {
         </tbody>
       </table>
 
+
       <h2>Shopping list</h2>
       {errors.length > 0 && (
         <p className="error">Rows with errors ({errors.map((row) => row.key).join(', ')}) are left out until fixed.</p>
@@ -152,7 +155,7 @@ export function PlansView() {
           </tbody>
         </table>
       )}
-      <p>Screws and dowels are listed only for joints set on the Joinery tab. Glue and other hardware are not listed.</p>
+      <p>Screws and dowels are listed only for joints chosen with the Joints tool on the Design tab. Glue and other hardware are not listed.</p>
       <div className="stock-settings">
         {project.stock
           .filter((stock) => purchases.some((p) => p.stockId === stock.id))
@@ -166,7 +169,65 @@ export function PlansView() {
       {purchases.map((purchase) => (
         <Diagrams key={purchase.stockId} purchase={purchase} show={show} />
       ))}
+
+      <Assembly rows={rows} />
     </div>
+  );
+}
+
+function Assembly({ rows }: { rows: CutRow[] }) {
+  const project = useStore((s) => s.project);
+  const { steps, warnings } = useMemo(() => instructions(project), [project]);
+  const images = useStepImages(project, steps);
+  const machined = rows.filter((row) => row.cuts.length);
+
+  return (
+    <section className="assembly" data-testid="instructions">
+      <h2>Assembly instructions</h2>
+      {warnings.map((warning) => (
+        <p key={warning} className="warning">
+          {warning}
+        </p>
+      ))}
+      <ol>
+        <li>
+          <h3>Cut the parts</h3>
+          <p>Cut everything on the cut list to size, following the cutting diagrams, and mark each part with its letter.</p>
+        </li>
+        {machined.length > 0 && (
+          <li>
+            <h3>Cut the angles and joinery</h3>
+            <p>
+              Mark end A and the top face on each board first. Select a board on the Design tab to see which is which. Test each joint on
+              scrap.
+            </p>
+            <ul className="boards">
+              {machined.map((row) => (
+                <li key={row.key}>
+                  <strong>
+                    {row.key} (× {row.quantity})
+                  </strong>{' '}
+                  {row.cuts.join('; ')}
+                </li>
+              ))}
+            </ul>
+          </li>
+        )}
+        {steps.map((step, i) => (
+          <li key={i} data-testid="step">
+            <h3>{step.title}</h3>
+            <ul className="boards">
+              {step.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {step.hardware.length > 0 && <p>You need {step.hardware.map((h) => `${h.count} × ${h.name}`).join(', ')}.</p>}
+            {images[i] && <img src={images[i]} alt={`${step.title}, pulled apart`} />}
+          </li>
+        ))}
+      </ol>
+      {steps.length > 0 && <p>Dry-fit each step before gluing, and check it is square by measuring both diagonals.</p>}
+    </section>
   );
 }
 

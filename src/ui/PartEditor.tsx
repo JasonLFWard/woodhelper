@@ -101,7 +101,7 @@ export function PartEditor({ part }: { part: Part }) {
     <>
       <label className="field">
         <span>Label</span>
-        <input value={part.label} onChange={(e) => change({ label: e.target.value })} />
+        <input value={part.label} onChange={(e) => updatePart({ ...part, label: e.target.value }, `label ${part.id}`)} />
       </label>
 
       <LengthInput label="Length (long point)" value={part.length} onChange={(length) => length && change({ length })} />

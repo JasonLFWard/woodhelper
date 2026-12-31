@@ -29,22 +29,24 @@ dd { margin: 0; }
 .notice { padding: 8px 12px; background: #fde7e9; }
 .segmented { display: flex; }
 .segmented button[aria-selected='true'], .segmented button[aria-pressed='true'] { background: #fbf0dc; border-color: #8a5a00; font-weight: 600; }
-.overlay { position: absolute; top: 8px; left: 8px; z-index: 1; }
-.drawing { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; touch-action: none; user-select: none; cursor: crosshair; }
+.drawing { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
 .drawing pattern path { fill: none; stroke: #e6e8ec; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .drawing .floor { stroke: #9aa0a8; stroke-width: 2px; vector-effect: non-scaling-stroke; }
-.drawing .shape { fill: rgba(201, 154, 91, 0.25); stroke: #6b4a1f; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
+.drawing .shape { fill: rgba(201, 154, 91, 0.08); stroke: #6b4a1f; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: move; }
 .drawing .shape.selected { stroke: #b00020; stroke-width: 2px; }
 .drawing .handle { fill: #b00020; cursor: pointer; }
 .drawing text { fill: #222; pointer-events: none; }
 .drawing .dimension path { fill: none; stroke: #b00020; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .drawing .dimension text { fill: #b00020; pointer-events: auto; cursor: text; }
-.preview { position: absolute; right: 8px; bottom: 8px; width: 30%; height: 32%; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; background: #eef0f2; }
-.design .overlay { top: 28px; left: 28px; }
 .drawing.hand, .drawing.hand * { cursor: grab; }
-.toolbar { align-items: center; gap: 8px; padding: 4px 6px; background: rgba(255, 255, 255, 0.92); border: 1px solid #ccc; border-radius: 4px; }
-.row.toolbar > button { margin: 0; }
-.zoom { position: absolute; top: 28px; right: 8px; z-index: 1; }
+.design { display: flex; flex-direction: column; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 0; }
+.bar + .stage { margin-top: 6px; }
+.bar > span { color: #666; }
+.stage { position: relative; flex: 1; min-height: 0; border-top: 1px solid #ccc; }
+.zoom { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.overlay { position: absolute; bottom: 10px; left: 30px; z-index: 1; }
+.overlay.column > label { pointer-events: auto; }
 .zoom output { min-width: 4ch; text-align: right; }
 .drawing .loose { fill: rgba(127, 167, 201, 0.2); stroke: #3f6a94; stroke-width: 1.5px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; cursor: move; }
 .drawing .loose.selected { stroke: #b00020; stroke-width: 2px; }
@@ -76,10 +78,47 @@ figure { margin: 0 0 12px; break-inside: avoid; }
 .diagrams svg { display: block; height: auto; }
 .diagrams .stock { fill: #d5d8dc; stroke: #555; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .diagrams .piece { fill: #f1dcb6; stroke: #6b4a1f; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.assembly > ol > li { margin-bottom: 20px; break-inside: avoid; }
+.assembly h3 { margin: 0 0 4px; }
+.assembly img { display: block; width: 100%; max-width: 480px; border: 1px solid #ccc; }
+
+.under { position: absolute; inset: 0; }
+.drawing.tool-box, .drawing.tool-cylinder, .drawing.tool-box *, .drawing.tool-cylinder * { cursor: crosshair; }
+.drawing .shape.selected { fill: rgba(176, 0, 32, 0.08); }
+.drawing .shape.unfinished { fill: rgba(127, 167, 201, 0.35); stroke-dasharray: 5 4; }
+.drawing .dot { fill: #5b6470; stroke: #fff; stroke-width: 2.5px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.drawing .dot.joined { fill: #c56a00; }
+.drawing .dot.current { fill: #b00020; }
+.drawing .dot:hover { stroke: #222; }
+.drawing .tag { font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 4px; vector-effect: non-scaling-stroke; }
+.drawing.tool-joints { cursor: default; }
+.drawing .marquee { fill: rgba(21, 101, 192, 0.1); stroke: #1565c0; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.drawing .axis .line { stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.drawing .axis path { pointer-events: none; }
+.drawing .axis .grab { stroke: transparent; stroke-width: 18px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: move; }
+.drawing .axis .handle { stroke: none; }
+.overlay.column { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.overlay.column > .hint { margin: 0; padding: 4px 8px; max-width: 340px; background: rgba(255, 255, 255, 0.92); border: 1px solid #ccc; border-radius: 4px; }
+nav .group { display: flex; justify-content: space-between; gap: 6px; width: 100%; margin: 10px 0 4px; padding: 4px 8px; font-weight: 600; text-align: left; background: #e3ecf5; border: 1px solid #7fa7c9; border-radius: 4px; }
+nav .group span { font-weight: 400; color: #666; white-space: nowrap; }
+nav .group[aria-current='true'] { border-color: #8a5a00; background: #fbf0dc; }
+nav .group + ul { margin: 0 0 0 10px; }
+nav ul ul { margin: 0 0 6px 14px; }
+.piece-row { position: relative; }
+.piece-row > .expand { position: absolute; top: 0; right: 0; width: 28px; margin: 0; padding: 6px 0; text-align: center; background: none; border: none; cursor: pointer; }
+li li button { padding: 3px 8px; }
+.bar > button[aria-pressed='true'] { background: #fbf0dc; border-color: #8a5a00; font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 8px; padding: 4px; pointer-events: auto; background: #fff; border: 1px solid #ccc; border-radius: 4px; }
+.stepper button { width: 32px; }
+.hint { color: #666; font-size: 12px; }
+.size { display: flex; gap: 6px; align-items: flex-end; }
+.size > .field { flex: 1; min-width: 0; }
+.size > button { margin-bottom: 8px; white-space: nowrap; }
+.selection { margin-bottom: 12px; padding: 8px; border: 1px solid #8a5a00; border-radius: 4px; background: #fbf0dc; }
 
 @media print {
   header, .notice, .settings, .stock-settings { display: none; }
   .app { display: block; height: auto; }
   .plans { overflow: visible; padding: 0; font-size: 12px; }
   .diagrams .stock, .diagrams .piece { print-color-adjust: exact; }
-}
+}

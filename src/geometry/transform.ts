@@ -23,6 +23,14 @@ export function eulerFromMatrix(m: Matrix): Vec3 {
   return [clean(Math.atan2(m[2][1], m[2][2])), clean(Math.asin(sy)), clean(Math.atan2(m[1][0], m[0][0]))];
 }
 
+export const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+export const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
 export function apply(m: Matrix, [x, y, z]: Vec3): Vec3 {
   return [
     m[0][0] * x + m[0][1] * y + m[0][2] * z,
@@ -52,6 +60,14 @@ export function toWorld(point: Vec3, part: Part, width: number, thickness: numbe
   const local: Vec3 = [point[0] - part.length / 2, point[1] - width / 2, point[2] - thickness / 2];
   const turned = apply(rotationMatrix(transform.rotation), local);
   return [turned[0] + transform.position[0], turned[1] + transform.position[1], turned[2] + transform.position[2]];
+}
+
+/** The reverse of `toWorld`. */
+export function toPart(point: Vec3, part: Part, width: number, thickness: number, transform: Transform): Vec3 {
+  const m = rotationMatrix(transform.rotation);
+  const d = point.map((v, i) => v - transform.position[i]) as Vec3;
+  const local = [0, 1, 2].map((i) => m[0][i] * d[0] + m[1][i] * d[1] + m[2][i] * d[2]);
+  return [local[0] + part.length / 2, local[1] + width / 2, local[2] + thickness / 2];
 }
 
 export interface Box {

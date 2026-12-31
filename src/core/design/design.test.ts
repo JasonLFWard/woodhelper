@@ -142,7 +142,7 @@ describe('older projects', () => {
   it('opens a version 1 file', () => {
     const { shapes, settings, ...rest } = createProject();
     const opened = parseProject(JSON.stringify({ ...rest, version: 1 }));
-    expect(opened.version).toBe(3);
+    expect(opened.version).toBe(5);
     expect(opened.shapes).toEqual([]);
     expect(opened.settings).toEqual(settings);
   });

@@ -6,9 +6,6 @@ test('a mitered 2x4 and a plywood panel survive reload and file reopen', async (
   page.on('dialog', (d) => d.accept());
   await page.goto('/');
 
-  const openParts = () => page.getByRole('tab', { name: 'Parts' }).click();
-  await openParts();
-
   await page.getByRole('button', { name: 'Add part' }).click();
   const length = page.getByLabel('Length (long point)');
   await length.fill(`2' 6"`);
@@ -34,7 +31,6 @@ test('a mitered 2x4 and a plywood panel survive reload and file reopen', async (
 
   await verify();
   await page.reload();
-  await openParts();
   await verify();
 
   const download = page.waitForEvent('download');

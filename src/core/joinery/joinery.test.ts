@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initSolids, solidTriangles } from '../../geometry/solid';
 import { cutList } from '../cutlist/cutlist';
-import { joinFixes } from '../design/fit';
 import { createProject, createShape, type JointType, type Project, type Shape, type Vec3 } from '../model/project';
 import { parseProject } from '../model/serialize';
 import { inches } from '../units/units';
@@ -122,14 +121,14 @@ describe('copying joints', () => {
       ],
     };
     const corners = (p: Project) => junctions(buildProject(p).connections).filter((j) => j[0].kind === 'corner');
-    expect(corners(project)).toHaveLength(0);
-
-    const fixes = joinFixes(project);
-    const fixed = { ...project, shapes: project.shapes.map((s) => fixes.find((f) => f.id === s.id) ?? s) };
-    expect(corners(fixed)).toHaveLength(4);
-    expect(joinFixes(fixed)).toEqual([]);
+    expect(corners(project)).toHaveLength(4);
+    // With fitting switched off the boards are built as drawn, and do not all meet.
+    const loose = { ...project, settings: { ...project.settings, touch: 0 }, shapes: project.shapes.map((s) => ({ ...s, grain: 1 as const })) };
+    expect(corners(loose)).toHaveLength(0);
   });
-});describe('cutting joints', () => {
+});
+
+describe('cutting joints', () => {
   it('lengthens a shelf housed in dados at both ends', () => {
     let project = cabinet();
     project = join(project, [find(project, 'shelf 1', 'left side'), find(project, 'shelf 1', 'right side')], 'dado');
@@ -165,8 +164,8 @@ describe('copying joints', () => {
     let project = cabinet();
     project = join(project, buildProject(project).connections.filter((c) => c.kind === 'corner'), 'miter');
     expect(length(piece(project, 'top'))).toBe(24);
-    expect(piece(project, 'top').notes).toEqual(['End A: 45° bevel', 'End B: 45° bevel']);
-    expect(piece(project, 'left side').notes).toEqual(['End A: 45° bevel', 'End B: 45° bevel']);
+    expect(piece(project, 'top').notes).toEqual(['End A: 45° bevel (long top face)', 'End B: 45° bevel (long top face)']);
+    expect(piece(project, 'left side').notes).toEqual(['End A: 45° bevel (long top face)', 'End B: 45° bevel (long top face)']);
     expect(cutList(project).every((r) => !r.errors.length)).toBe(true);
   });
 
@@ -205,7 +204,7 @@ describe('saved joinery', () => {
     let project = cabinet();
     project = join(project, [find(project, 'shelf 1', 'left side')], 'dado');
     expect(parseProject(JSON.stringify(project))).toEqual(project);
-    const { joints, guides, ...old } = project;
-    expect(parseProject(JSON.stringify({ ...old, version: 2 }))).toMatchObject({ version: 3, joints: [], guides: [] });
+    const { joints, guides, insets, ...old } = project;
+    expect(parseProject(JSON.stringify({ ...old, version: 2 }))).toMatchObject({ version: 5, assemblies: [], insets: [], joints: [], guides: [] });
   });
 });

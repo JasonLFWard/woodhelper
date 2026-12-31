@@ -1,7 +1,7 @@
 import { defaultStock, type Stock } from '../lumber/catalog';
 import { inches, type UnitSystem } from '../units/units';
 
-export const PROJECT_VERSION = 3;
+export const PROJECT_VERSION = 5;
 export const MAX_ANGLE = 75;
 
 /** Model space: x to the right, y towards the back, z up. */
@@ -14,8 +14,10 @@ export interface Transform {
   rotation: Vec3;
 }
 
-export type Build = 'auto' | 'single' | 'panel' | 'cabinet' | 'table';
+export type Build = 'auto' | 'single' | 'panel' | 'cabinet' | 'table' | 'cylinder';
 export type Material = 'auto' | 'plywood' | 'lumber';
+
+export type Point = [number, number];
 
 /** A drawn outline. The boards that make it up are generated, not stored. */
 export interface Shape {
@@ -23,11 +25,11 @@ export interface Shape {
   name: string;
   /** Left, front, bottom corner. */
   position: Vec3;
-  /** Width (x), depth (y), height (z). */
+  /** Width (x), depth (y), height (z). Zero until it has been given. */
   size: Vec3;
   build: Build;
   material: Material;
-  /** Flat pieces only: the axis the grain runs along, if not the longer side. */
+  /** Flat pieces: the axis the grain runs along, if not the longer side. Cylinders: the axis they run along. */
   grain?: 0 | 1 | 2;
   /** Cabinet only. */
   shelves: number;
@@ -43,9 +45,11 @@ export interface Settings {
   kerf: number;
   /** Removed from each end of a bought board. */
   endTrim: number;
+  /** Pieces drawn no further apart than this are taken to touch. */
+  touch: number;
 }
 
-export const defaultSettings = (): Settings => ({ kerf: inches(1 / 8), endTrim: inches(1 / 4) });
+export const defaultSettings = (): Settings => ({ kerf: inches(1 / 8), endTrim: inches(1 / 4), touch: inches(1 / 4) });
 
 export function createShape(position: Vec3, size: Vec3, name: string): Shape {
   const large = size[2] >= inches(30) && size[0] >= inches(48);
@@ -101,11 +105,15 @@ export interface Part {
   operations: Operation[];
   /** Where the part sits in the assembly. Unset until it is moved there. */
   transform?: Transform;
+  /** Diameter of a part turned round along its length. */
+  round?: number;
+  /** A shape cut out of the blank, from end A and the near edge. `circle` is its diameter. */
+  outline?: { points: Point[]; circle?: number };
   /** Shared by the boards glued up into one panel, so they are joined as one. */
   panel?: string;
 }
 
-export const JOINT_TYPES = ['screws', 'pocket', 'dowel', 'dado', 'mortise', 'miter', 'box', 'dovetail', 'halflap'] as const;
+export const JOINT_TYPES = ['screws', 'pocket', 'dowel', 'dado', 'mortise', 'miter', 'box', 'dovetail', 'halflap', 'socket'] as const;
 export type JointType = (typeof JOINT_TYPES)[number];
 
 /** Sizes chosen by hand. Anything unset is worked out from the boards. */
@@ -135,6 +143,25 @@ export interface Guide {
   value: number;
 }
 
+/** A back panel let into grooves in the boards around it. */
+export interface Inset {
+  part: string;
+  /** From the back edge of the boards around it to the panel. */
+  offset: number;
+  /** Of the grooves. */
+  depth: number;
+  /** Slides up past the bottom board once the rest is glued, instead of being trapped between the boards. */
+  fromBelow?: boolean;
+}
+
+/** A named group of boards, such as a drawer. A board is in one at most. */
+export interface Assembly {
+  id: string;
+  name: string;
+  /** Ids of parts, or of drawn shapes for all of their boards. */
+  members: string[];
+}
+
 export interface Project {
   version: number;
   name: string;
@@ -143,6 +170,8 @@ export interface Project {
   parts: Part[];
   shapes: Shape[];
   joints: Joint[];
+  insets: Inset[];
+  assemblies: Assembly[];
   guides: Guide[];
   settings: Settings;
 }
@@ -156,6 +185,8 @@ export function createProject(): Project {
     parts: [],
     shapes: [],
     joints: [],
+    insets: [],
+    assemblies: [],
     guides: [],
     settings: defaultSettings(),
   };
@@ -194,8 +225,12 @@ export function withRip(part: Part, width: number | undefined): Part {
   return { ...part, operations: width === undefined ? others : [{ type: 'rip', width }, ...others] };
 }
 
+/** Whether a part is a rod, either bought round or turned. */
+export const isRod = (part: Part, stock: Stock) => part.round !== undefined || (stock.kind === 'board' && stock.round === true);
+
 /** Finished cross-section of a part, in mm. */
 export function partSection(part: Part, stock: Stock): { width: number; thickness: number } {
+  if (part.round) return { width: part.round, thickness: part.round };
   const thickness = part.measuredThickness ?? stock.thickness;
   if (stock.kind === 'sheet') return { thickness, width: part.width ?? 0 };
   return { thickness, width: ripWidth(part) ?? part.measuredWidth ?? stock.width };

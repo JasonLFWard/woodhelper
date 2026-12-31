@@ -1,6 +1,6 @@
 # Woodhelper: design and architecture plan
 
-Status: stage 1 is built. Stage 2 is built except offcuts. From stages 3, 5 and 6 the joint types are built; part drawings are not.
+Status: stage 1 is built. Stage 2 is built except offcuts. From stages 3, 5 and 6 the joint types are built; part drawings are not. Stage 4 is built except reordering and annotating steps.
 
 ## 1. Goal
 
@@ -45,6 +45,8 @@ Each joint also defines how length is affected. A tenon, or a board seated in a 
 Parts are positioned by the drawing or by hand. The app finds where boards touch, and a joint is attached to that pair of parts. Which part is cut how, and its default sizes, are worked out again from the current geometry, so a resized drawing keeps its joints. Only values typed by hand are stored. If two joined parts no longer touch, the app warns.
 
 Positioning parts from their joints, or a general CAD constraint solver, can be added later if this proves too limiting.
+
+Before that, drawn pieces are fitted together (`core/design/fit.ts`): outlines that touch or nearly touch are built touching. Boards are cut to meet where their length or width allows and moved otherwise. Every view reads the fitted boards, so Design and Joinery cannot disagree. Back panels are then let into the boards around them (`core/design/inset.ts`), either trapped in a groove all round or sliding in from below.
 
 ### 3.4 Units
 
@@ -146,12 +148,13 @@ src/
 ### Data model sketch
 
 ```ts
-interface Project { version: number; units: 'imperial' | 'metric'; stock: Stock[]; shapes: Shape[]; parts: Part[]; joints: Joint[]; guides: Guide[] }
+interface Project { version: number; units: 'imperial' | 'metric'; stock: Stock[]; shapes: Shape[]; parts: Part[]; joints: Joint[]; insets: Inset[]; assemblies: Assembly[]; guides: Guide[] }
 type Stock =
   | { kind: 'board'; id: string; name: string; thickness: number; width: number; lengths: { length: number; price?: number }[] }
   | { kind: 'sheet'; id: string; name: string; thickness: number; sizes: { length: number; width: number; price?: number }[] }
 interface Part    { id: string; label: string; stockId: string; length: number; width?: number; panel?: string; transform?: Transform /* and end cuts */ }
 interface Joint   { a: string; b: string; type: JointType; params: JointParams }
+interface Assembly { id: string; name: string; members: string[] /* part ids, or shape ids for all of their boards */ }
 ```
 
 `Joint.a` and `Joint.b` are part ids. Parts generated from a drawing have ids based on their role (such as `shape:left side`), so joints survive regeneration. `Part.length` is the length between joint shoulders or ends; the cut length adds joint allowances.

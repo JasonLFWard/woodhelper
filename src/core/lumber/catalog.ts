@@ -12,7 +12,16 @@ export interface SheetSize {
 }
 
 export type Stock =
-  | { kind: 'board'; id: string; name: string; thickness: number; width: number; lengths: BoardLength[] }
+  | {
+      kind: 'board';
+      id: string;
+      name: string;
+      thickness: number;
+      width: number;
+      lengths: BoardLength[];
+      /** A dowel rod: thickness and width are its diameter. */
+      round?: boolean;
+    }
   | { kind: 'sheet'; id: string; name: string; thickness: number; sizes: SheetSize[] };
 
 /** [name, actual thickness, actual width] in inches */
@@ -36,6 +45,17 @@ const BOARDS: [string, number, number][] = [
   ['6x6', 5.5, 5.5],
 ];
 
+/** [name, diameter] in inches */
+const RODS: [string, number][] = [
+  ['1/4 dowel rod', 1 / 4],
+  ['3/8 dowel rod', 3 / 8],
+  ['1/2 dowel rod', 1 / 2],
+  ['5/8 dowel rod', 5 / 8],
+  ['3/4 dowel rod', 3 / 4],
+  ['1 dowel rod', 1],
+  ['1-1/4 dowel rod', 1.25],
+];
+
 /** [name, typical actual thickness] in inches. Measure the real sheet. */
 const PLYWOOD: [string, number][] = [
   ['1/4 plywood', 1 / 4],
@@ -54,6 +74,17 @@ function boardLengths(name: string): number[] {
   return name === '2x4' || name === '2x6' ? [inches(92.625), ...long] : long;
 }
 
+export const rodStock = (): Stock[] =>
+  RODS.map(([name, diameter]) => ({
+    kind: 'board',
+    id: name,
+    name,
+    round: true,
+    thickness: inches(diameter),
+    width: inches(diameter),
+    lengths: feet(3, 4).map((length) => ({ length })),
+  }));
+
 export function defaultStock(): Stock[] {
   return [
     ...BOARDS.map(([name, thickness, width]): Stock => ({
@@ -64,6 +95,7 @@ export function defaultStock(): Stock[] {
       width: inches(width),
       lengths: boardLengths(name).map((length) => ({ length })),
     })),
+    ...rodStock(),
     ...PLYWOOD.map(([name, thickness]): Stock => ({
       kind: 'sheet',
       id: name,

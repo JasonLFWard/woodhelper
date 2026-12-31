@@ -1,9 +1,13 @@
 import type { Box } from '../../geometry/transform';
 import type { JointParams, JointType, Project, Vec3 } from '../model/project';
 import { EPSILON, formatLength, inches } from '../units/units';
-import { thicknessOf, widthOf, type Axis, type Connection, type Member } from './connections';
+import { faceName, thicknessOf, widthOf, type Axis, type Connection, type Member, type Sign } from './connections';
 
 export type End = 'A' | 'B';
+
+/** How much a board's own joints add beyond each of its ends. */
+export type Growth = Record<End, number>;
+const NO_GROWTH: Growth = { A: 0, B: 0 };
 
 export interface Hardware {
   name: string;
@@ -18,6 +22,8 @@ export interface JointShape {
   /** How much longer a must be cut, and at which end. */
   extend: number;
   end: End;
+  /** The end of b that is cut, when the joint is at one. */
+  endOfB?: End;
   notesA: string[];
   notesB: string[];
   /** How much shorter than the overall length the short face of each part is. */
@@ -26,7 +32,10 @@ export interface JointShape {
   hardware: Hardware[];
 }
 
-/** The settings a joint type has, after filling in the ones not set by hand. */
+/**
+ * The settings a joint type has, after filling in the ones not set by hand. For
+ * dowels, `width` is the depth of the hole in a, which cannot be set.
+ */
 export type Sizes = Required<JointParams>;
 
 export const PARAMS: Record<JointType, (keyof JointParams)[]> = {
@@ -39,9 +48,12 @@ export const PARAMS: Record<JointType, (keyof JointParams)[]> = {
   box: ['count'],
   dovetail: ['count', 'slope'],
   halflap: [],
+  socket: ['depth'],
 };
 
 export function availableTypes(c: Connection): JointType[] {
+  if (c.a.round && c.kind !== 'side') return ['screws', 'dowel', 'socket'];
+  if (c.a.round || c.b.round) return c.kind === 'side' ? ['screws'] : ['screws', 'dowel', 'mortise'];
   switch (c.kind) {
     case 'corner':
       return ['screws', 'pocket', 'dowel', 'dado', 'miter', 'box', 'dovetail'];
@@ -64,6 +76,7 @@ const NAMES: Record<JointType, string> = {
   box: 'Box joint',
   dovetail: 'Dovetail',
   halflap: 'Half-lap',
+  socket: 'Drilled socket',
 };
 
 /** A dado at the very end of a board is called a rabbet. */
@@ -82,6 +95,7 @@ function spread(c: Connection): [Axis, Axis] {
 export function jointSizes(project: Project, c: Connection, type: JointType, params: JointParams): Sizes {
   const [long, short] = spread(c);
   const through = extent(c.b.box, c.n);
+  const behind = extent(c.a.box, c.n);
   const ta = thicknessOf(project, c.a);
   const tb = thicknessOf(project, c.b);
   const overlap = extent(c.contact, c.v);
@@ -93,6 +107,8 @@ export function jointSizes(project: Project, c: Connection, type: JointType, par
     const most = Math.min(ta, tb, extent(c.contact, short)) / 2;
     sizes.diameter = inches([0.5, 0.375, 0.25].find((d) => inches(d) <= most + EPSILON) ?? 0.25);
     sizes.count = Math.max(2, Math.round(extent(c.contact, long) / inches(4)));
+    sizes.depth = Math.min(inches(1), round((through * 2) / 3, inches(1 / 16)));
+  } else if (type === 'socket') {
     sizes.depth = Math.min(inches(1), round((through * 2) / 3, inches(1 / 16)));
   } else if (type === 'dado') {
     sizes.depth = Math.min(inches(0.25), round(through / 2, inches(1 / 32)));
@@ -116,7 +132,12 @@ export function jointSizes(project: Project, c: Connection, type: JointType, par
   // Keep hand-set sizes physically possible.
   sizes.count = clamp(Math.round(sizes.count), type === 'box' ? 2 : 1, 60);
   if (type === 'dado') sizes.depth = Math.min(sizes.depth, through * 0.75);
-  if (type === 'dowel' || type === 'mortise') sizes.depth = Math.min(sizes.depth, through);
+  if (type === 'dowel') {
+    sizes.diameter = Math.min(sizes.diameter, extent(c.contact, short));
+    // Leave some wood at the bottom of the hole in the other board as well.
+    sizes.width = Math.min(inches(1), round((behind * 2) / 3, inches(1 / 16)));
+  }
+  if (type === 'dowel' || type === 'mortise' || type === 'socket') sizes.depth = Math.min(sizes.depth, through);
   if (type === 'mortise') {
     sizes.thickness = Math.min(sizes.thickness, ta);
     sizes.width = Math.min(sizes.width, widthOf(project, c.a));
@@ -130,12 +151,22 @@ function pocketScrew(thickness: number): number {
   return thickness <= inches(1) ? inches(1.25) : inches(2.5);
 }
 
-export function jointShape(project: Project, c: Connection, type: JointType, params: JointParams): JointShape {
+/**
+ * `growth` says how much each board is lengthened by its own joints, so that
+ * positions are given from the end of the board as it is actually cut.
+ */
+export function jointShape(
+  project: Project,
+  c: Connection,
+  type: JointType,
+  params: JointParams,
+  growth?: Map<string, Growth>,
+): JointShape {
   const { a, b, n, u, v, dir, face, contact } = c;
   const sizes = jointSizes(project, c, type, params);
   const show = (mm: number) => formatLength(mm, project.units);
-  const through = extent(b.box, n);
-  const far = face + dir * through;
+  const far = dir > 0 ? b.box.max[n] : b.box.min[n];
+  const through = Math.abs(far - face);
   const [u0, u1, v0, v1] = [contact.min[u], contact.max[u], contact.min[v], contact.max[v]];
   const end: End = dir * a.lengthSign > 0 ? 'B' : 'A';
   const endB = (m: Member, side: number): End => (side * m.lengthSign > 0 ? 'B' : 'A');
@@ -150,12 +181,20 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
   const block = (n0: number, n1: number, ua: number, ub: number, va: number, vb: number): Vec3[] =>
     [n0, n1].flatMap((x) => [ua, ub].flatMap((y) => [va, vb].map((z) => at(x, y, z))));
 
+  const opposite = -dir as Sign;
+  const struck = faceName(b, n, opposite);
+  const grown = (m: Member) => growth?.get(m.part.id) ?? NO_GROWTH;
+  /** Distances from the low and high side along an axis to each end of the board as cut. */
+  const fromEnds = (m: Member, low: number, high: number) => {
+    const [below, above] = [low - m.box.min[m.axes.length], m.box.max[m.axes.length] - high];
+    const [fromA, fromB] = m.lengthSign > 0 ? [below, above] : [above, below];
+    return [fromA + grown(m).A, fromB + grown(m).B];
+  };
+
   /** Where an interval along one of b's cross axes falls, measured from b's end A. */
   const onB = (low: number, high: number, axis: Axis) => {
-    const [bLow, bHigh] = [b.box.min[axis], b.box.max[axis]];
     if (b.axes.length !== axis) return '';
-    const fromA = b.lengthSign > 0 ? low - bLow : bHigh - high;
-    const fromB = b.lengthSign > 0 ? bHigh - high : low - bLow;
+    const [fromA, fromB] = fromEnds(b, low, high);
     if (fromA <= inches(1 / 32)) return ' at end A';
     if (fromB <= inches(1 / 32)) return ' at end B';
     return `, ${show(fromA)} from end A`;
@@ -164,11 +203,21 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
   const placeOnB = (ua: number, ub: number, va: number, vb: number) =>
     b.axes.length === v ? onB(va, vb, v) : onB(ua, ub, u);
 
+  /** Where an interval falls across a board: on the centre, or from the closer side. */
+  const across = (m: Member, axis: Axis, low: number, high: number) => {
+    const [below, above] = [low - m.box.min[axis], m.box.max[axis] - high];
+    if (Math.abs(below - above) <= inches(1 / 32)) return ', centred';
+    return below < above
+      ? `, ${show(below)} from the ${faceName(m, axis, -1)}`
+      : `, ${show(above)} from the ${faceName(m, axis, 1)}`;
+  };
+
   const result: JointShape = {
     volumes: [],
     holes: [],
     extend: 0,
     end,
+    endOfB: c.flush === undefined ? undefined : endB(b, c.flush),
     notesA: [],
     notesB: [],
     shortA: 0,
@@ -200,9 +249,9 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
     case 'dowel': {
       const [long, short] = spread(c);
       const radius = sizes.diameter / 2;
-      const middle = (contact.min[short] + contact.max[short]) / 2;
+      const centreLine = (contact.min[short] + contact.max[short]) / 2;
       const step = extent(contact, long) / sizes.count;
-      const inA = inches(1);
+      const inA = sizes.width;
       for (let i = 0; i < sizes.count; i++) {
         const centre = contact.min[long] + step * (i + 0.5);
         const circle = (nv: number) =>
@@ -210,16 +259,28 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
             const angle = (k / 16) * Math.PI * 2;
             const point = at(nv, 0, 0);
             point[long] = centre + radius * Math.cos(angle);
-            point[short] = middle + radius * Math.sin(angle);
+            point[short] = centreLine + radius * Math.sin(angle);
             return point;
           });
         result.holes.push([...circle(face - dir * inA), ...circle(inward(sizes.depth))]);
       }
       const dowel = `${sizes.count} × ${show(sizes.diameter)} dowel holes`;
-      const where =
-        long === b.axes.length ? onB(contact.min[long], contact.max[long], long) : onB(contact.min[short], contact.max[short], short);
-      result.notesA.push(c.kind === 'side' ? `${dowel}, ${show(inA)} deep` : `End ${end}: ${dowel}, ${show(inA)} deep`);
-      result.notesB.push(`${dowel}, ${show(sizes.depth)} deep${where}`);
+      const [firstHole, lastHole] = [contact.min[long] + step / 2, contact.max[long] - step / 2];
+      const apart = sizes.count > 1 ? `, ${show(step)} apart` : '';
+      /** Hole positions along and across the face of a board. */
+      const layout = (m: Member) =>
+        long === m.axes.length
+          ? `, first centre ${show(fromEnds(m, firstHole, lastHole)[0])} from end A${apart}${across(m, short, centreLine, centreLine)}`
+          : `${apart}, centres ${show(fromEnds(m, centreLine, centreLine)[0])} from end A${across(m, long, firstHole, lastHole)}`;
+      if (c.kind === 'side') {
+        const other = faceName(a, n, dir);
+        const alongA = long === a.axes.length || short === a.axes.length ? layout(a) : apart;
+        result.notesA.push(`${dowel}, ${show(inA)} deep in the ${other}${alongA}`);
+      } else {
+        result.notesA.push(`End ${end}: ${dowel}, ${show(inA)} deep${apart}`);
+      }
+      const alongB = long === b.axes.length || short === b.axes.length ? layout(b) : apart;
+      result.notesB.push(`${dowel}, ${show(sizes.depth)} deep in the ${struck}${alongB}`);
       result.hardware.push({ name: `${show(sizes.diameter)} × ${show(inA + sizes.depth)} dowel`, count: sizes.count });
       break;
     }
@@ -227,26 +288,45 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
       result.volumes.push(block(face, inward(sizes.depth), u0, u1, v0, v1));
       result.extend = sizes.depth;
       const name = jointName(type, c).toLowerCase();
-      const across = b.axes.length === v ? v1 - v0 : u1 - u0;
+      const wide = b.axes.length === v ? v1 - v0 : u1 - u0;
       note(
         `sits ${show(sizes.depth)} into a ${name}`,
-        `${jointName(type, c)} ${show(across)} wide × ${show(sizes.depth)} deep${placeOnB(u0, u1, v0, v1)}`,
+        `${jointName(type, c)} ${show(wide)} wide × ${show(sizes.depth)} deep${placeOnB(u0, u1, v0, v1)}, in the ${struck}`,
       );
       break;
     }
     case 'mortise': {
-      const across = (axis: Axis) => (a.axes.thickness === axis ? sizes.thickness : sizes.width);
+      const span = (axis: Axis) => (a.axes.thickness === axis ? sizes.thickness : sizes.width);
       const range = (axis: Axis): [number, number] => {
         const middle = (a.box.min[axis] + a.box.max[axis]) / 2;
-        return [middle - across(axis) / 2, middle + across(axis) / 2];
+        return [middle - span(axis) / 2, middle + span(axis) / 2];
       };
       const [[ua, ub], [va, vb]] = [range(u), range(v)];
       result.volumes.push(block(face, inward(sizes.depth), ua, ub, va, vb));
       result.extend = sizes.depth;
+      const side = b.axes.length === u ? across(b, v, va, vb) : across(b, u, ua, ub);
       const section = `${show(sizes.thickness)} × ${show(sizes.width)}`;
       note(
         `tenon ${show(sizes.depth)} long, ${section}`,
-        `Mortise ${section} × ${show(sizes.depth)} deep${placeOnB(ua, ub, va, vb)}`,
+        `Mortise ${section} × ${show(sizes.depth)} deep${placeOnB(ua, ub, va, vb)}${side}, in the ${struck}`,
+      );
+      break;
+    }
+    case 'socket': {
+      const radius = thicknessOf(project, a) / 2;
+      const [cu, cv] = [(a.box.min[u] + a.box.max[u]) / 2, (a.box.min[v] + a.box.max[v]) / 2];
+      const circle = (nv: number) =>
+        Array.from({ length: 40 }, (_, k): Vec3 => {
+          const angle = (k / 40) * Math.PI * 2;
+          return at(nv, cu + radius * Math.cos(angle), cv + radius * Math.sin(angle));
+        });
+      result.volumes.push([...circle(face), ...circle(inward(sizes.depth))]);
+      result.extend = sizes.depth;
+      const [alongB, acrossB, centre, crossCentre] = b.axes.length === u ? [u, v, cu, cv] : [v, u, cv, cu];
+      const fromA = b.axes.length === alongB ? `, centre ${show(fromEnds(b, centre, centre)[0])} from end A` : '';
+      note(
+        `sits ${show(sizes.depth)} into a drilled hole`,
+        `Drill ${show(radius * 2)} hole ${show(sizes.depth)} deep${fromA}${across(b, acrossB, crossCentre, crossCentre)}, in the ${struck}`,
       );
       break;
     }
@@ -259,7 +339,10 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
       result.shortB = u1 - u0;
       const angle = (run: number, over: number) => Math.round((Math.atan(run / over) * 1800) / Math.PI) / 10;
       const cut = c.kind === 'corner' ? 'bevel' : 'miter';
-      note(`${angle(through, u1 - u0)}° ${cut}`, `${cornerEnd()}${angle(u1 - u0, through)}° ${cut}`);
+      note(
+        `${angle(through, u1 - u0)}° ${cut} (long ${faceName(a, u, c.flush!)})`,
+        `${cornerEnd()}${angle(u1 - u0, through)}° ${cut} (long ${faceName(b, n, dir)})`,
+      );
       break;
     }
     case 'box': {
@@ -303,8 +386,8 @@ export function jointShape(project: Project, c: Connection, type: JointType, par
       result.extend = through;
       const half = show((v1 - v0) / 2);
       note(
-        `half-lap ${show(through)} long, ${half} deep`,
-        `Half-lap ${show(u1 - u0)} wide, ${half} deep${placeOnB(u0, u1, v0, v1)}`,
+        `half-lap ${show(through)} long, ${half} deep, in the ${faceName(a, v, -1)}`,
+        `Half-lap ${show(u1 - u0)} wide, ${half} deep${placeOnB(u0, u1, v0, v1)}, in the ${faceName(b, v, 1)}`,
       );
       break;
     }

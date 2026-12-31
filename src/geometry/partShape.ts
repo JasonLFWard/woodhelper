@@ -1,4 +1,4 @@
-import { endCut, type End, type Part, type Vec3 } from '../core/model/project';
+import { endCut, type End, type Part, type Point, type Vec3 } from '../core/model/project';
 
 export type { Vec3 };
 
@@ -30,6 +30,28 @@ export function partCorners(part: Part, width: number, thickness: number): Corne
       }),
     ),
   );
+}
+
+/** Points round both ends of a rod, whose solid is their hull. */
+export function rodPoints(part: Part, diameter: number): Vec3[] {
+  const r = diameter / 2;
+  return Array.from({ length: 40 }, (_, i) => {
+    const angle = (i / 40) * Math.PI * 2;
+    const [y, z] = [r + r * Math.cos(angle), r + r * Math.sin(angle)];
+    return [
+      [setback(part, 'A', y, z, diameter, diameter), y, z],
+      [part.length - setback(part, 'B', y, z, diameter, diameter), y, z],
+    ] as Vec3[];
+  }).flat();
+}
+
+export function isInside([x, y]: Point, points: Point[]): boolean {
+  let inside = false;
+  points.forEach(([ax, ay], i) => {
+    const [bx, by] = points[(i + 1) % points.length];
+    if (ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)) inside = !inside;
+  });
+  return inside;
 }
 
 /** Lengths of the four lengthwise edges. */

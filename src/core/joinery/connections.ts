@@ -1,6 +1,7 @@
-import { boundsOf, rotationMatrix, unionBoxes, type Box } from '../../geometry/transform';
+import { isInside } from '../../geometry/partShape';
+import { boundsOf, rotationMatrix, toPart, unionBoxes, type Box } from '../../geometry/transform';
 import { worldCorners, type Placed } from '../design/assembly';
-import { endCut, findStock, partSection, type Project } from '../model/project';
+import { endCut, findStock, isRod, partSection, type Project, type Vec3 } from '../model/project';
 import { inches } from '../units/units';
 
 export type Axis = 0 | 1 | 2;
@@ -18,7 +19,16 @@ export interface Member extends Placed {
   axes: { length: Axis; width: Axis; thickness: Axis };
   /** Whether the part's end B is towards the high side of its length axis. */
   lengthSign: Sign;
-  square: boolean;
+  widthSign: Sign;
+  thicknessSign: Sign;
+  /** Sits square to the model, so that it can be measured and joined. */
+  aligned: boolean;
+  /** Which ends are cut square; joints need that. */
+  squareEnds: { A: boolean; B: boolean };
+  /** A rod, round along its length. */
+  round: boolean;
+  /** Cut to an outline, so only its two faces are flat. */
+  shaped: boolean;
 }
 
 /**
@@ -67,12 +77,25 @@ export function member(project: Project, placed: Placed): Member {
     panelBox: box,
     axes: { length: length.axis ?? 0, width: width.axis ?? 1, thickness: thickness.axis ?? 2 },
     lengthSign: length.sign,
-    // Joints need square ends on boards that sit square to the model.
-    square: length.axis !== undefined && width.axis !== undefined && ends.every((e) => !e.miter && !e.bevel),
+    widthSign: width.sign,
+    thicknessSign: thickness.sign,
+    aligned: length.axis !== undefined && width.axis !== undefined,
+    squareEnds: { A: !ends[0].miter && !ends[0].bevel, B: !ends[1].miter && !ends[1].bevel },
+    round: isRod(placed.part, findStock(project, placed.part)),
+    shaped: placed.part.outline !== undefined,
   };
 }
 
-function contactOf(first: Member, second: Member): Connection | undefined {
+/** Whether a point on a face of a shaped part is on the part itself. */
+function isOnShape(project: Project, m: Member, point: Vec3): boolean {
+  if (!m.part.outline) return true;
+  const { width, thickness } = partSection(m.part, findStock(project, m.part));
+  const [x, y] = toPart(point, m.part, width, thickness, m.transform);
+  return isInside([x, y], m.part.outline.points);
+}
+
+function contactOf(project: Project, first: Member, second: Member): Connection | undefined {
+  if (first.part.panel && first.part.panel === second.part.panel) return;
   let n: Axis | undefined;
   for (const axis of [0, 1, 2] as Axis[]) {
     const overlap = Math.min(first.box.max[axis], second.box.max[axis]) - Math.max(first.box.min[axis], second.box.min[axis]);
@@ -85,6 +108,11 @@ function contactOf(first: Member, second: Member): Connection | undefined {
   }
   if (n === undefined) return;
 
+  for (const [m, other] of [[first, second], [second, first]]) {
+    if (m.shaped && m.axes.thickness !== n) return;
+    const towards = m.box.max[n] - TOLERANCE <= other.box.min[n] ? 1 : -1;
+    if (m.axes.length === n && !m.squareEnds[towards === m.lengthSign ? 'B' : 'A']) return;
+  }
   const firstEnds = first.axes.length === n;
   const secondEnds = second.axes.length === n;
   const [a, b] = secondEnds && !firstEnds ? [second, first] : [first, second];
@@ -101,10 +129,14 @@ function contactOf(first: Member, second: Member): Connection | undefined {
     max: [0, 1, 2].map((i) => (i === n ? face : Math.min(a.box.max[i], b.box.max[i]))) as Box['max'],
   };
 
+  const centre = contact.min.map((v, i) => (v + contact.max[i]) / 2) as Vec3;
+  if (!isOnShape(project, first, centre) || !isOnShape(project, second, centre)) return;
+
+  const plain = [a, b].every((m) => !m.round && !m.shaped) && b.squareEnds.A && b.squareEnds.B;
   let kind: ConnectionKind = hasEnd ? 'tee' : 'side';
   let flush: Sign | undefined;
   const coplanar = hasEnd && a.axes.thickness === b.axes.thickness && near(size(a.box, a.axes.thickness), size(b.box, b.axes.thickness));
-  if (hasEnd && b.axes.length === u) {
+  if (hasEnd && plain && b.axes.length === u) {
     if (near(a.box.max[u], b.box.max[u], FLUSH)) flush = 1;
     else if (near(a.box.min[u], b.box.min[u], FLUSH)) flush = -1;
     if (flush !== undefined) {
@@ -120,13 +152,20 @@ function contactOf(first: Member, second: Member): Connection | undefined {
 
 /** Every place where two parts touch. */
 export function findConnections(project: Project, placed: Placed[]): Connection[] {
-  const members = placed.map((p) => member(project, p)).filter((m) => m.square);
+  const members = placed.map((p) => member(project, p)).filter((m) => m.aligned);
   for (const m of members) {
     if (m.part.panel) m.panelBox = unionBoxes(members.filter((o) => o.part.panel === m.part.panel).map((o) => o.box));
   }
   return members.flatMap((first, i) =>
-    members.slice(i + 1).flatMap((second) => contactOf(first, second) ?? []),
+    members.slice(i + 1).flatMap((second) => contactOf(project, first, second) ?? []),
   );
+}
+
+/** What the side of a board facing one way along a model axis is called on the cut list. */
+export function faceName(m: Member, axis: Axis, side: Sign): string {
+  if (m.axes.length === axis) return side === m.lengthSign ? 'end B' : 'end A';
+  if (m.axes.width === axis) return side === m.widthSign ? 'far edge' : 'near edge';
+  return side === m.thicknessSign ? 'top face' : 'bottom face';
 }
 
 /** Thickness of a part, for sizing joints. */

@@ -1,24 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-/** Screen position of a point given in inches on the front view (across, up). */
-function onDrawing(page: Page, across: number, up: number) {
-  return page.getByTestId('drawing').evaluate(
-    (svg: SVGSVGElement, [x, y]) => {
-      const p = new DOMPoint(x * 25.4, -y * 25.4).matrixTransform(svg.getScreenCTM()!);
-      return { x: p.x, y: p.y };
-    },
-    [across, up],
-  );
-}
-
-async function drag(page: Page, from: [number, number], to: [number, number]) {
-  const start = await onDrawing(page, ...from);
-  const end = await onDrawing(page, ...to);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  await page.mouse.up();
-}
+import { expect, test } from '@playwright/test';
+import { boardRow, drag, dragTo, drawBox, openPosition } from './drawing';
 
 test('a drawn table gives a cut list, a shopping list and an assembly', async ({ page }, info) => {
   const errors: string[] = [];
@@ -28,7 +9,7 @@ test('a drawn table gives a cut list, a shopping list and an assembly', async ({
   await page.setViewportSize({ width: 1400, height: 850 });
   await page.goto('/');
 
-  await drag(page, [0, 0], [48, 30]);
+  await drawBox(page, [0, 0], [48, 30]);
   const width = page.getByLabel('Width', { exact: true });
   await expect(width).toHaveValue('48"');
   await expect(page.getByLabel('Height', { exact: true })).toHaveValue('30"');
@@ -50,9 +31,11 @@ test('a drawn table gives a cut list, a shopping list and an assembly', async ({
   await expect(width).toHaveValue('54"');
   await page.getByRole('button', { name: 'Undo' }).click();
 
-  await page.getByRole('tab', { name: 'Assembly' }).click();
-  await expect(page.locator('nav li')).toHaveCount(9);
-  await page.getByRole('button', { name: /front left leg/ }).click();
+  // There are only two tabs; the boards are worked on right here.
+  await expect(page.getByRole('tab')).toHaveText(['Design', 'Plans']);
+  await expect(page.locator('[data-board]')).toHaveCount(9);
+  await boardRow(page, 'Piece 1 front left leg').click();
+  await openPosition(page);
   const fromLeft = page.getByLabel('From left');
   await expect(fromLeft).toHaveValue('0"');
   await fromLeft.fill('-12');
@@ -67,13 +50,12 @@ test('a drawn table gives a cut list, a shopping list and an assembly', async ({
   await expect(page.getByTestId('buy-sheet')).toContainText('2x2');
   await page.screenshot({ path: info.outputPath('plans.png'), fullPage: true });
 
-  await page.getByRole('tab', { name: 'Parts' }).click();
-  await page.getByRole('button', { name: /front apron/ }).click();
+  await page.getByRole('tab', { name: 'Design' }).click();
+  await boardRow(page, 'Piece 1 front apron').click();
   await page.getByRole('button', { name: 'Unlock boards' }).click();
   await expect(page.getByLabel('Length (long point)')).toBeVisible();
   await page.reload();
-  await page.getByRole('tab', { name: 'Assembly' }).click();
-  await expect(page.locator('nav li')).toHaveCount(9);
+  await expect(page.locator('[data-board]')).toHaveCount(9);
 
   expect(errors).toEqual([]);
 });
@@ -83,10 +65,8 @@ test('dragging a board in 3D moves it and can be undone', async ({ page }, info)
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1400, height: 850 });
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Parts' }).click();
   await page.getByRole('button', { name: 'Add part' }).click();
-  await page.getByRole('tab', { name: 'Assembly' }).click();
-  await page.getByRole('button', { name: /Part 1/ }).click();
+  await openPosition(page);
 
   const fromLeft = page.getByLabel('From left');
   const fromFront = page.getByLabel('From front');
@@ -94,17 +74,10 @@ test('dragging a board in 3D moves it and can be undone', async ({ page }, info)
   const read = async () => [await fromLeft.inputValue(), await fromFront.inputValue(), await above.inputValue()];
   const before = await read();
 
-  // The handle sits at the board's centre, which the camera looks at.
-  const box = (await page.locator('.viewport canvas').boundingBox())!;
-  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await page.waitForTimeout(300);
+  const arrow = (await page.locator('[data-arrow="z"]').boundingBox())!;
+  const from = { x: arrow.x + arrow.width / 2, y: arrow.y + arrow.height / 2 };
   await page.screenshot({ path: info.outputPath('handle.png') });
-  // Find the upward arrow above the centre.
-  await page.mouse.move(centre.x, centre.y - 45);
-  await page.waitForTimeout(100);
-  await page.mouse.down();
-  await page.mouse.move(centre.x, centre.y - 145, { steps: 10 });
-  await page.mouse.up();
+  await dragTo(page, from, { x: from.x, y: from.y - 80 });
 
   await expect.poll(read).not.toEqual(before);
   await page.getByRole('button', { name: 'Undo' }).click();
