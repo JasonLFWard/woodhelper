@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { cutList, type CutRow } from '../core/cutlist/cutlist';
 import { instructions } from '../core/instructions/instructions';
 import { buildProject } from '../core/joinery/build';
-import { buySheet, type Purchase } from '../core/nesting/pack';
-import { formatLength, inches } from '../core/units/units';
+import { buySheet, type Placement, type Purchase } from '../core/nesting/pack';
+import { EPSILON, formatLength, inches } from '../core/units/units';
+import { finishedView, type FinishedView } from './finished';
 import { Icon } from './Icon';
 import { LengthInput } from './LengthInput';
 import { useStepImages } from './StepImages';
@@ -26,6 +27,10 @@ export function PlansView() {
   };
   const { settings } = project;
   const { hardware, warnings } = buildProject(project);
+  const views = useMemo(() => {
+    const pieces = new Map(buildProject(project).pieces.map((p) => [p.part.id, p]));
+    return new Map(rows.filter((row) => !row.errors.length).map((row) => [row.key, finishedView(project, pieces.get(row.parts[0].id)!)]));
+  }, [project, rows]);
 
   const items = purchases.flatMap((purchase) => {
     const sizes = new Map<string, { size: string; quantity: number; price?: number; name: string }>();
@@ -169,9 +174,13 @@ export function PlansView() {
           </div>
 
           <h2>Cutting diagrams</h2>
-          <p>Letters match the cut list. Shaded space is offcut.</p>
+          <p>
+            Letters match the cut list, and each piece is drawn as it looks when finished, with the side that has more cut into it facing up. Darker
+            wood is cut part of the way through, and dashed lines are cuts underneath or inside. Grey space is offcut. Cut the rectangles
+            first, then the joinery.
+          </p>
           {purchases.map((purchase) => (
-            <Diagrams key={purchase.stockId} purchase={purchase} show={show} />
+            <Diagrams key={purchase.stockId} purchase={purchase} views={views} show={show} />
           ))}
 
           <Assembly rows={rows} />
@@ -237,7 +246,21 @@ function Assembly({ rows }: { rows: CutRow[] }) {
   );
 }
 
-function Diagrams({ purchase, show }: { purchase: Purchase; show: (mm: number) => string }) {
+/** A piece in its place on the board or sheet, a quarter turn round if it was laid that way. */
+function Finished({ view, placement: { item, x, y, length }, trim }: { view: FinishedView; placement: Placement; trim: number }) {
+  const turned = Math.abs(length - item.length) > EPSILON;
+  const place = `translate(${x + trim} ${y})${turned ? ` matrix(0 1 -1 0 ${length} 0)` : ''}`;
+  return (
+    <g className="finished" transform={place}>
+      <path className="piece" d={view.body} />
+      <path className="recessed" d={view.recessed} />
+      <path className="hidden-edges" d={view.hidden} />
+      <path className="edges" d={view.edges} />
+    </g>
+  );
+}
+
+function Diagrams({ purchase, views, show }: { purchase: Purchase; views: Map<string, FinishedView>; show: (mm: number) => string }) {
   const trim = useStore((s) => (purchase.kind === 'board' ? s.project.settings.endTrim : 0));
   const longest = Math.max(inches(96), ...purchase.bins.map((bin) => bin.offer.length));
 
@@ -262,11 +285,11 @@ function Diagrams({ purchase, show }: { purchase: Purchase; show: (mm: number) =
             <rect className="stock" width={bin.offer.length} height={bin.offer.width} />
             {bin.placements.map((p, j) => (
               <g key={j}>
-                <rect className="piece" x={p.x + trim} y={p.y} width={p.length} height={p.width}>
-                  <title>
-                    {p.item.key}: {show(p.item.length)} × {show(p.item.width)}
-                  </title>
-                </rect>
+                <title>
+                  {p.item.key}: {show(p.item.length)} × {show(p.item.width)}, {views.get(p.item.key)!.face} face up
+                </title>
+                <rect className="blank" x={p.x + trim} y={p.y} width={p.length} height={p.width} />
+                <Finished view={views.get(p.item.key)!} placement={p} trim={trim} />
                 <text
                   x={p.x + trim + p.length / 2}
                   y={p.y + p.width / 2}

@@ -4,7 +4,7 @@ import { findStock, partSection, type Part, type Project, type Transform, type V
 import { inches } from '../units/units';
 import { fitTogether } from './fit';
 import { generateParts } from './generate';
-import { applyInsets, type Groove } from './inset';
+import { applyInsets, type Inserted } from './inset';
 
 export interface Placed {
   part: Part;
@@ -23,12 +23,9 @@ export function worldCorners(project: Project, { part, transform }: Placed): Vec
 
 export const placedBounds = (project: Project, placed: Placed): Box => boundsOf(worldCorners(project, placed));
 
-export interface Layout {
-  placed: Placed[];
+export interface Layout extends Inserted {
   /** The same before back panels are let into the boards around them. */
   before: Placed[];
-  grooves: Groove[];
-  warnings: string[];
 }
 
 const cache = new WeakMap<Project, Layout>();

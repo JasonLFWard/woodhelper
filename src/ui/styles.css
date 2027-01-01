@@ -252,7 +252,12 @@ figure { margin: 0 0 16px; break-inside: avoid; }
 figcaption { margin-bottom: 4px; color: var(--muted); font-size: 13px; }
 .diagrams svg { display: block; height: auto; }
 .diagrams .stock { fill: #dfe3e8; stroke: #6b7583; stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.diagrams .piece { fill: #f1dcb6; stroke: #6b4a1f; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.diagrams .blank { fill: #fff; stroke: #a8957a; stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.diagrams .piece { fill: #f1dcb6; }
+.diagrams .recessed { fill: #cfa768; }
+.diagrams .edges, .diagrams .hidden-edges { fill: none; stroke: #6b4a1f; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.diagrams .hidden-edges { stroke-width: 0.75px; stroke-dasharray: 3 2; }
+.diagrams text { paint-order: stroke; stroke: #f1dcb6; stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .assembly > ol { padding-left: 24px; }
 .assembly > ol > li { margin-bottom: 24px; break-inside: avoid; }
 .assembly h3 { margin: 0 0 4px; font-size: 14px; }
@@ -271,5 +276,5 @@ figcaption { margin-bottom: 4px; color: var(--muted); font-size: 13px; }
   .app { display: block; height: auto; }
   .desk { overflow: visible; padding: 0; }
   .plans { max-width: none; padding: 0; font-size: 12px; border: none; box-shadow: none; }
-  .diagrams .stock, .diagrams .piece { print-color-adjust: exact; }
+  .diagrams .stock, .diagrams .piece, .diagrams .recessed { print-color-adjust: exact; }
 }

@@ -122,15 +122,24 @@ function withFace(project: Project, m: Member, axis: Axis, side: Side, value: nu
 const cornersOf = ({ min, max }: Box): Vec3[] =>
   [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z): Vec3 => [x, y, z])));
 
+export interface Inserted {
+  placed: Placed[];
+  grooves: Groove[];
+  /** Boards cut back to let a panel slide past, by part id, with where they reached before. */
+  cutBack: Map<string, Box>;
+  warnings: string[];
+}
+
 /**
  * Lets back panels into the boards around them: the panel grows into a groove in
  * each, and anything that ran to the old back, such as a shelf, stops at the new one.
  * One that slides in from below runs down past the bottom board, which is cut back
  * or notched to clear it. (A slot through it would leave a loose strip behind.)
  */
-export function applyInsets(project: Project, placed: Placed[]): { placed: Placed[]; grooves: Groove[]; warnings: string[] } {
+export function applyInsets(project: Project, placed: Placed[]): Inserted {
   let current = [...placed];
   const grooves: Groove[] = [];
+  const cutBack = new Map<string, Box>();
   const warnings: string[] = [];
   const show = (mm: number) => formatLength(mm, project.units);
   const replace = (next: Placed) => {
@@ -196,6 +205,7 @@ export function applyInsets(project: Project, placed: Placed[]): { placed: Place
           const across = panel.box.min[along] - m.box.min[along] <= TOLERANCE && m.box.max[along] - panel.box.max[along] <= TOLERANCE;
           if (across && extent(m.box, normal) > cut + EPSILON) {
             replace(withFace(project, m, normal, back, face));
+            cutBack.set(m.part.id, m.box);
             continue;
           }
           const gap: Box = { min: [...panel.box.min], max: [...panel.box.max] };
@@ -235,5 +245,5 @@ export function applyInsets(project: Project, placed: Placed[]): { placed: Place
       }
     }
   }
-  return { placed: current, grooves, warnings };
+  return { placed: current, grooves, cutBack, warnings };
 }

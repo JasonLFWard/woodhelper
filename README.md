@@ -8,7 +8,7 @@ Plan woodworking projects from real lumber and plywood. See [the design plan](do
   - Draw boxes, panels and cylinders in 3D or square on, type exact sizes, and the app picks the lumber and plywood. Add single boards and set their length, miter, bevel and rip.
   - Work on any one board of a piece, and group pieces or boards into named assemblies.
   - Pick where two boards meet and choose a joint; both boards are cut to match.
-- **Plans:** cut list with joinery notes, shopping list, screws and dowels, cutting diagrams, and illustrated assembly steps, with printing.
+- **Plans:** cut list with joinery notes, shopping list, screws and dowels, cutting diagrams showing each piece with its finished cuts, and illustrated assembly steps, with printing.
 
 Plans follow the design as it changes.
 

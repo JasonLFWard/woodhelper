@@ -13,8 +13,10 @@ const FLUSH = inches(1 / 16);
 
 export interface Member extends Placed {
   box: Box;
-  /** The whole glued-up panel this board is in, or just the board. */
+  /** The whole glued-up panel this board is in, or just the board, before any cutting back. */
   panelBox: Box;
+  /** Where the board reached before it was cut back to let a panel slide past. */
+  cutBack?: Box;
   /** The model axis each dimension of the part runs along. */
   axes: { length: Axis; width: Axis; thickness: Axis };
   /** Whether the part's end B is towards the high side of its length axis. */
@@ -150,11 +152,15 @@ function contactOf(project: Project, first: Member, second: Member): Connection 
   return { id: `${a.part.id}|${b.part.id}`, a, b, kind, coplanar, n, u, v, dir, face, contact, flush };
 }
 
-/** Every place where two parts touch. */
-export function findConnections(project: Project, placed: Placed[]): Connection[] {
-  const members = placed.map((p) => member(project, p)).filter((m) => m.aligned);
+/**
+ * Every place where two parts touch. A board in `cutBack` still makes the corners
+ * it made at its full width, so cutting it back does not undo its joints.
+ */
+export function findConnections(project: Project, placed: Placed[], cutBack?: Map<string, Box>): Connection[] {
+  const members = placed.map((p) => ({ ...member(project, p), cutBack: cutBack?.get(p.part.id) })).filter((m) => m.aligned);
+  const fullBox = (m: Member) => m.cutBack ?? m.box;
   for (const m of members) {
-    if (m.part.panel) m.panelBox = unionBoxes(members.filter((o) => o.part.panel === m.part.panel).map((o) => o.box));
+    m.panelBox = m.part.panel ? unionBoxes(members.filter((o) => o.part.panel === m.part.panel).map(fullBox)) : fullBox(m);
   }
   return members.flatMap((first, i) =>
     members.slice(i + 1).flatMap((second) => contactOf(project, first, second) ?? []),

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { allJoints, drag, dragTo, drawBox, jointRows, lookFrom, onDrawing, pickTool, pieceRow, watchErrors } from './drawing';
+import { allJoints, boardRow, drag, dragTo, drawBox, jointRows, lookFrom, onDrawing, pickTool, pieceRow, watchErrors } from './drawing';
 
 test('joinery is set up, copied round a box and carried into the plans', async ({ page }, info) => {
   const errors = watchErrors(page);
@@ -107,5 +107,66 @@ test('the drawing zooms, keeps guides and shows parts made elsewhere', async ({ 
   await expect(page.locator('.loose')).toHaveCount(1);
   await page.waitForTimeout(1000);
   await page.screenshot({ path: info.outputPath('loose.png') });
+  expect(errors).toEqual([]);
+});
+
+test('corner joints stay when the back slides in from below', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await drawBox(page, [0, 0], [24, 30], '12');
+  await pickTool(page, 'Joints');
+  await jointRows(page, /top.*→ .*left side/).click();
+  await page.getByRole('group', { name: 'Joint' }).getByRole('button', { name: 'Dovetail' }).click();
+  await page.getByRole('button', { name: 'Copy to all 4 corners' }).click();
+  await pickTool(page, 'Select');
+
+  const warnings = page.locator('.warning', { hasText: 'no longer fits' });
+  await boardRow(page, 'Piece 1 back').click();
+  await page.getByRole('button', { name: 'Slide in from below' }).click();
+  await expect(page.getByLabel('How it goes in')).toHaveValue('below');
+  await expect(warnings).toHaveCount(0);
+  await boardRow(page, 'Piece 1 left side').click();
+  await expect(page.locator('aside')).toContainText(/tails, .* deep, stopping 1\/2" short of the (near|far) edge/);
+  await page.screenshot({ path: info.outputPath('slid.png') });
+
+  await pieceRow(page, 'Piece 1').click();
+  await pickTool(page, 'Joints');
+  await expect(jointRows(page, 'Dovetail')).toHaveCount(4);
+  await pickTool(page, 'Select');
+  await boardRow(page, 'Piece 1 back').click();
+  await page.getByLabel('How it goes in').selectOption('all');
+  await expect(warnings).toHaveCount(0);
+  await page.getByRole('button', { name: 'Take out of the groove' }).click();
+  await expect(warnings).toHaveCount(0);
+  await pieceRow(page, 'Piece 1').click();
+  await pickTool(page, 'Joints');
+  await expect(jointRows(page, 'Dovetail')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});
+
+test('cutting diagrams show the pieces with their finished cuts', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  await drawBox(page, [0, 0], [24, 30], '12');
+  const diagrams = page.locator('.diagrams', { hasText: '3/4 plywood' });
+  for (const type of ['Dovetail', 'Box joint', 'Rabbet', 'Miter', 'Dowels']) {
+    await pieceRow(page, 'Piece 1').click();
+    await pickTool(page, 'Joints');
+    await jointRows(page, /top.*→ .*left side/).click();
+    await page.getByRole('group', { name: 'Joint' }).getByRole('button', { name: type }).click();
+    await page.getByRole('button', { name: 'Copy to all 4 corners' }).click();
+    await pickTool(page, 'Select');
+    if (type === 'Dovetail') {
+      await boardRow(page, 'Piece 1 back').click();
+      await page.getByRole('button', { name: 'Slide in from below' }).click();
+    }
+    await page.getByRole('tab', { name: 'Plans' }).click();
+    await expect(diagrams.locator('.finished')).toHaveCount(5);
+    // The groove for the back is always there to see in the sides.
+    await expect(diagrams.locator('.recessed:not([d=""])')).not.toHaveCount(0);
+    await diagrams.screenshot({ path: info.outputPath(`${type}.png`) });
+    await page.getByRole('tab', { name: 'Design' }).click();
+  }
   expect(errors).toEqual([]);
 });

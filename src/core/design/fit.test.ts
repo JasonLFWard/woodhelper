@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { unionBoxes } from '../../geometry/transform';
 import { cutList } from '../cutlist/cutlist';
 import { buildProject } from '../joinery/build';
+import { availableTypes } from '../joinery/joints';
 import { instructions } from '../instructions/instructions';
 import { createPart, createProject, createShape, type Project, type Shape, type Vec3 } from '../model/project';
 import { parseProject } from '../model/serialize';
@@ -145,6 +146,29 @@ describe('back panels', () => {
     expect(steps.slice(0, -1).flatMap((s) => s.groups.flatMap((g) => g.partIds))).not.toContain(back);
     expect(steps.at(-1)!.groups.flatMap((g) => g.partIds).sort()).toEqual(pieces.map((p) => p.part.id).sort());
     expect(parseProject(JSON.stringify(project))).toEqual(project);
+  });
+
+  it.each(['plywood', 'lumber'] as const)('keeps every corner joint of a %s cabinet when the back slides in from below', (material) => {
+    const project = withShapes(piece('C', [0, 0, 0], [24, 12, 30], { build: 'cabinet', material }));
+    const corners = buildProject(project).connections.filter((c) => c.kind === 'corner');
+    for (const type of availableTypes(corners[0])) {
+      const joints = corners.map((c) => ({ a: c.a.part.id, b: c.b.part.id, type, params: {} }));
+      const inset = { part: 'C:back', offset: inches(0.25), depth: inches(0.25), fromBelow: true };
+      const { joints: active, pieces, warnings } = buildProject({ ...project, joints, insets: [inset] });
+      expect(warnings).toEqual([]);
+      expect(active).toHaveLength(corners.length);
+
+      // The joint is cut only as far back as the bottom now reaches.
+      const back = pieces.find((p) => p.part.id === 'C:back')!;
+      const front = placedBounds(project, back).min[1];
+      const bottom = pieces.filter((p) => p.part.id.startsWith('C:bottom'));
+      for (const y of bottom.flatMap((p) => p.adds.flat()).map((p) => p[1])) expect(y).toBeLessThanOrEqual(front + 1e-6);
+      if (['miter', 'box', 'dovetail'].includes(type)) {
+        expect(bottom.every((p) => p.adds.length)).toBe(true);
+        const side = pieces.filter((p) => p.part.id.startsWith('C:left side')).at(-1)!;
+        expect(side.notes.filter((n) => /stopping 1\/2" short of the (near|far) edge/.test(n))).toHaveLength(1);
+      }
+    }
   });
 
   it('runs the side grooves out at the floor when the bottom is raised', () => {

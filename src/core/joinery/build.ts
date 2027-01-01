@@ -49,8 +49,8 @@ export function buildProject(project: Project): Build {
   const known = cache.get(project);
   if (known) return known;
 
-  const { placed, grooves, warnings: problems } = layOut(project);
-  const connections = findConnections(project, placed);
+  const { placed, grooves, cutBack, warnings: problems } = layOut(project);
+  const connections = findConnections(project, placed, cutBack);
   const work = new Map(
     placed.map((p) => [
       p.part.id,

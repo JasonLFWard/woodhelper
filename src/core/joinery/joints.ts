@@ -229,6 +229,13 @@ export function jointShape(
     if (forB) result.notesB.push(forB);
   };
   const cornerEnd = () => `End ${endB(b, c.flush!)}: `;
+  /** Where cuts in b end short of its edge, because a was cut back there. */
+  const stopped = () => {
+    if (!a.cutBack) return '';
+    const [low, high] = [v0 - Math.max(a.cutBack.min[v], b.box.min[v]), Math.min(a.cutBack.max[v], b.box.max[v]) - v1];
+    if (Math.max(low, high) <= EPSILON) return '';
+    return `, stopping ${show(Math.max(low, high))} short of the ${faceName(b, v, low > high ? -1 : 1)}`;
+  };
   const inward = (depth: number) => face + dir * depth;
 
   switch (type) {
@@ -341,7 +348,7 @@ export function jointShape(
       const cut = c.kind === 'corner' ? 'bevel' : 'miter';
       note(
         `${angle(through, u1 - u0)}° ${cut} (long ${faceName(a, u, c.flush!)})`,
-        `${cornerEnd()}${angle(u1 - u0, through)}° ${cut} (long ${faceName(b, n, dir)})`,
+        `${cornerEnd()}${angle(u1 - u0, through)}° ${cut} (long ${faceName(b, n, dir)})${stopped()}`,
       );
       break;
     }
@@ -354,7 +361,7 @@ export function jointShape(
       const detail = `${show(finger)} wide, ${show(through)} deep`;
       note(
         `${result.volumes.length} box-joint fingers ${detail}`,
-        `${cornerEnd()}${result.volumes.length} box-joint sockets ${detail}`,
+        `${cornerEnd()}${result.volumes.length} box-joint sockets ${detail}${stopped()}`,
       );
       break;
     }
@@ -376,7 +383,7 @@ export function jointShape(
       result.extend = through;
       note(
         `${sizes.count} dovetail tails, 1:${sizes.slope}, ${show(through)} deep`,
-        `${cornerEnd()}pins to fit ${sizes.count} tails, ${show(through)} deep`,
+        `${cornerEnd()}pins to fit ${sizes.count} tails, ${show(through)} deep${stopped()}`,
       );
       break;
     }
