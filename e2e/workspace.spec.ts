@@ -8,6 +8,45 @@ test.beforeEach(async ({ page }) => {
 
 const picked = (page: Page) => page.locator('nav button[aria-current="true"]');
 
+test('the view cube turns the view and looks from its faces and corners', async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await drawBox(page, [0, 0], [24, 30], '12');
+  const cube = page.getByRole('group', { name: 'View cube' });
+  const face = (name: string) => cube.getByRole('button', { name });
+  const pressed = page.getByRole('group', { name: 'View', exact: true }).locator('[aria-pressed="true"]');
+  const shape = page.locator('[data-shape="Piece 1"]');
+
+  // Square on, only the front shows; a corner leads back to 3D.
+  await expect(face('Look straight down')).toHaveCount(0);
+  await face('Look from the front right corner').click();
+  await expect(pressed).toHaveText('3D');
+  await expect(face('Look straight down')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('cube.png') });
+
+  // Dragging turns, and is not also a click on the face.
+  const before = await shape.getAttribute('d');
+  const box = (await face('Look square on from the front').boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await dragTo(page, from, { x: from.x - 60, y: from.y + 20 });
+  await expect(pressed).toHaveText('3D');
+  expect(await shape.getAttribute('d')).not.toBe(before);
+
+  await face('Look straight down').click();
+  await expect(pressed).toHaveText('Top (XY)');
+  await face('Look from the back left corner').click();
+  await face('Look from the back').first().click();
+  await expect(pressed).toHaveText('3D');
+  await expect(face('Look square on from the front')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('back.png') });
+
+  // A face works from the keyboard, and none of this changed the selection.
+  await face('Look from the back right corner').press('Enter');
+  await face('Look square on from the right').press('Enter');
+  await expect(pressed).toHaveText('Side (YZ)');
+  await expect(picked(page)).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('a drawn piece has no depth until it is typed', async ({ page }) => {
   const errors = watchErrors(page);
   await lookFrom(page, 'Front (XZ)');

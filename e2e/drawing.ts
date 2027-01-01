@@ -25,7 +25,7 @@ export async function drag(page: Page, from: Spot, to: Spot, release = true) {
 }
 
 export const lookFrom = (page: Page, view: '3D' | 'Front (XZ)' | 'Top (XY)' | 'Side (YZ)') =>
-  page.getByRole('group', { name: 'View' }).getByRole('button', { name: view }).click();
+  page.getByRole('group', { name: 'View', exact: true }).getByRole('button', { name: view }).click();
 
 export const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 

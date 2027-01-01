@@ -20,6 +20,7 @@ Plans follow the design as it changes.
 |---|---|
 | Look square on | **Front (XZ)**, **Top (XY)** or **Side (YZ)**, in the bar above the drawing |
 | Turn the view | Middle-drag, right-drag or Alt-drag |
+| View cube (top right) | Drag it to turn the view. Click **Front**, **Right** or **Top** to look square on, **Back** or **Left** to look from there in 3D, or a corner dot for an angled view |
 | Pan | Hold Space and drag, or Shift with middle-drag |
 | Zoom | Scroll wheel, `+` and `-`, or the zoom buttons. `0` or **Fit** shows everything |
 | Select | Click, or drag round several pieces. Shift-click adds or removes one |

@@ -15,6 +15,7 @@ import { usePieces, type Shown } from './pieces';
 import { Lights, MM_PER_UNIT, Solid, toScene, woodColor } from './Solid';
 import { nextShapeName, useStore, type Rest, type Tool } from './store';
 import { ViewButtons } from './view';
+import { AXIS_COLORS, LOWEST, ViewCube, type LookFrom } from './ViewCube';
 
 export type Axis = 0 | 1 | 2;
 
@@ -36,7 +37,6 @@ const RULER = 20;
 const SNAP = 8;
 /** Millimetres per pixel. */
 const [CLOSEST, FARTHEST] = [0.05, 40];
-const AXIS_COLORS = ['#c62828', '#2e7d32', '#1565c0'];
 
 const grid = (units: UnitSystem) => (units === 'metric' ? 5 : inches(0.25));
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
@@ -66,6 +66,8 @@ interface Drag {
   side?: 'min' | 'max';
   guide?: Guide;
   orbit?: Orbit;
+  /** What a press does that turns out not to be a drag. */
+  click?: () => void;
   adding?: boolean;
   moved: boolean;
 }
@@ -334,7 +336,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
   const still = (delta: number, d: Drag) => Math.abs(delta) <= 4 * d.scale;
 
   const begin = (event: PointerEvent, mode: Drag['mode'], extra: Partial<Drag> = {}) => {
-    const turning = event.button === 2 || (event.button === 1 && !event.shiftKey) || (event.button === 0 && event.altKey);
+    const turning = mode === 'orbit' || event.button === 2 || (event.button === 1 && !event.shiftKey) || (event.button === 0 && event.altKey);
     const panning = (event.button === 1 && event.shiftKey) || (event.button === 0 && space.current);
     if (event.button > 2) return;
     event.stopPropagation();
@@ -361,6 +363,15 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
     setFrozen(onScreen ? null : viewBox);
     if (actual === 'move' && !adding && !moving.includes(extra.id!)) pick([extra.id!]);
   };
+
+  /** Turns about the middle of the model, which stays where it is on screen. */
+  const turnTo = (turned: Orbit) => {
+    const centre = things.length ? middle(unionBoxes(things.map((t) => t.box))) : NOWHERE;
+    const [from, to] = [see(centre), flatten(projection('3d', turned), centre)];
+    setZoom('3d', { x: at.x + to[0] - from[0], y: at.y + to[1] - from[1], scale: at.scale });
+    setView('3d', turned);
+  };
+  const lookFrom = (to: LookFrom) => (typeof to === 'string' ? setView(to) : turnTo(to));
 
   /** The id to select for the board seen at a place on the drawing. */
   const boardAt = (at: Point, shapeId?: string): string | undefined => {
@@ -496,12 +507,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
       const [dx, dy] = [event.clientX - d.start[0], event.clientY - d.start[1]];
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
       d.moved = true;
-      const turned: Orbit = [d.orbit![0] - dx * 0.4, clamp(d.orbit![1] + dy * 0.4, 5, 90)];
-      // Turn about the middle of the model, which stays where it is on screen.
-      const centre = things.length ? middle(unionBoxes(things.map((t) => t.box))) : ([0, 0, 0] as Vec3);
-      const [from, to] = [flatten(look, centre), flatten(projection('3d', turned), centre)];
-      setZoom('3d', { x: at.x + to[0] - from[0], y: at.y + to[1] - from[1], scale: at.scale });
-      setView('3d', turned);
+      turnTo([d.orbit![0] - dx * 0.4, clamp(d.orbit![1] + dy * 0.4, LOWEST, 90)]);
       return;
     }
     d.now = point(event);
@@ -522,6 +528,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
     setMarquee(null);
     setGuideDraft(null);
     setFrozen(null);
+    if (event.type === 'pointerup' && !d.moved) d.click?.();
     if (event.type === 'pointercancel' || d.mode === 'pan' || d.mode === 'orbit') return;
     if (!d.moved) {
       let target: string | undefined;
@@ -923,6 +930,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
           {marquee && <rect className="marquee" {...marquee} />}
           {flat && rulers()}
         </svg>
+        <ViewCube look={look} onLook={lookFrom} onTurn={(e, click) => begin(e, 'orbit', { click })} />
         <div className="overlay column">
           {drawing && <p className="hint">Drag out its {flat ? 'outline' : 'footprint on the floor'}. You type the rest after.</p>}
           {tool === 'joints' && (

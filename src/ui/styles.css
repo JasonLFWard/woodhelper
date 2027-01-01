@@ -47,6 +47,16 @@ dd { margin: 0; }
 .zoom { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .overlay { position: absolute; bottom: 10px; left: 30px; z-index: 1; }
 .overlay.column > label { pointer-events: auto; }
+.view-cube { position: absolute; top: 26px; right: 8px; z-index: 1; width: 120px; height: 120px; pointer-events: none; user-select: none; }
+.view-cube [role='button'] { pointer-events: auto; touch-action: none; cursor: pointer; outline: none; }
+.view-cube text { font-size: 13px; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.view-cube .cube-face path { fill: #f4f5f7; stroke: #8a9099; stroke-linejoin: round; }
+.view-cube .cube-face text { fill: #333; }
+.view-cube .cube-face:hover path, .view-cube .cube-face:focus-visible path { fill: #fbf0dc; stroke: #8a5a00; }
+.view-cube .cube-corner { fill: #fff; stroke: #8a9099; }
+.view-cube .cube-corner:hover, .view-cube .cube-corner:focus-visible { fill: #8a5a00; stroke: #8a5a00; }
+.view-cube .cube-axis line { stroke-width: 2px; }
+.view-cube .cube-axis text { stroke: none; font-size: 11px; }
 .zoom output { min-width: 4ch; text-align: right; }
 .drawing .loose { fill: rgba(127, 167, 201, 0.2); stroke: #3f6a94; stroke-width: 1.5px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; cursor: move; }
 .drawing .loose.selected { stroke: #b00020; stroke-width: 2px; }
