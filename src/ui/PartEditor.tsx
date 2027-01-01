@@ -167,9 +167,9 @@ export function PartEditor({ part }: { part: Part }) {
 
       <StockEditor key={stock.id} stock={stock} />
 
-      <div className="row">
+      <div className="row actions">
         <button onClick={() => duplicatePart(part.id)}>Duplicate</button>
-        <button onClick={() => window.confirm(`Delete ${part.label}?`) && deletePart(part.id)}>Delete</button>
+        <button className="danger" onClick={() => window.confirm(`Delete ${part.label}?`) && deletePart(part.id)}>Delete</button>
       </div>
     </>
   );

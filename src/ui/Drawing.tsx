@@ -11,26 +11,15 @@ import { EPSILON, formatLength, inches, type UnitSystem } from '../core/units/un
 import { pickAt } from '../geometry/pick';
 import { hull, PLANES, project as flatten, projection, unproject, type Orbit, type Projection } from '../geometry/projection';
 import { toWorld, unionBoxes, type Box } from '../geometry/transform';
+import { Icon } from './Icon';
 import { usePieces, type Shown } from './pieces';
 import { Lights, MM_PER_UNIT, Solid, toScene, woodColor } from './Solid';
-import { nextShapeName, useStore, type Rest, type Tool } from './store';
+import { neighbour } from './step';
+import { nextShapeName, useStore, type Tool } from './store';
 import { ViewButtons } from './view';
 import { AXIS_COLORS, LOWEST, ViewCube, type LookFrom } from './ViewCube';
 
 export type Axis = 0 | 1 | 2;
-
-const TOOLS: Record<Tool, { label: string; title: string }> = {
-  select: { label: 'Select', title: 'Click or drag round pieces to select them (V)' },
-  box: { label: 'Draw box', title: 'Drag out a board, panel or box (B)' },
-  cylinder: { label: 'Draw cylinder', title: 'Drag out a rod, leg or round top (C)' },
-  joints: { label: 'Joints', title: 'Click where two boards meet to join them (J)' },
-};
-
-const RESTS: Record<Rest, { label: string; title: string }> = {
-  full: { label: 'Everything', title: 'Draw everything in full color' },
-  faded: { label: 'Others faded', title: 'Fade everything that is not selected' },
-  hidden: { label: 'One at a time', title: 'Show only the board, piece or assembly that is selected' },
-};
 
 /** Screen pixels. */
 const RULER = 20;
@@ -149,6 +138,8 @@ function SameCamera({ look, x, y, scale }: { look: Projection; x: number; y: num
 }
 
 const NOWHERE: Vec3 = [0, 0, 0];
+/** Matches --accent in the styles. */
+const SELECTED = '#1668dc';
 
 interface Props {
   selection: Selection;
@@ -173,7 +164,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
   const view = useStore((s) => s.view);
   const orbit = useStore((s) => s.orbit);
   const zoom = useStore((s) => s.zooms[view]);
-  const { addShape, updateShape, shiftPieces, pick, setZoom, setGuides, setView, setTool, setRest, setSpread, setJoint } = useStore.getState();
+  const { addShape, updateShape, shiftPieces, pick, setZoom, setGuides, setView, setTool, setJoint } = useStore.getState();
   const { h, v, depth } = PLANES[view];
   const flat = view !== '3d';
   const look = projection(view, orbit);
@@ -263,17 +254,10 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
       else pick(moving.some((id) => !picked.includes(id)) ? moving : []);
     } else if (wanted) setTool(wanted);
   };
-  /** Goes to the board before or after the selected one. A whole piece leads to its own boards. */
+  /** Goes to the board before or after the selected one. */
   const step = (by: 1 | -1) => {
-    if (!pieces.length) return;
-    const shown = pieces.map((p, i) => (selection.boards.has(p.part.id) ? i : -1)).filter((i) => i >= 0);
-    const whole = shown.length > 1;
-    const from = !shown.length ? (by > 0 ? -1 : 0) : by > 0 ? shown[0] - (whole ? 1 : 0) : shown[shown.length - 1] + (whole ? 1 : 0);
-    pick([pickFor(pieces, pieces[(from + by + pieces.length) % pieces.length].part.id)]);
-  };
-  const showRest = (name: Rest) => {
-    setRest(name);
-    if (name === 'hidden' && !lit.size) step(1);
+    const next = neighbour(pieces, selection, by);
+    if (next) pick(next);
   };
 
   const latest = useRef({ zoomBy, onKeyDown });
@@ -799,57 +783,13 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
     const lined = chosen && !joint && (fixed || !picked.includes(id));
     return (
       <group key={piece.part.id} position={by}>
-        <Solid triangles={piece.triangles} color={colorOf(piece)} outline={lined ? '#b00020' : undefined} faded={rest === 'faded' && lit.size > 0 && !chosen && !drawing} />
+        <Solid triangles={piece.triangles} color={colorOf(piece)} outline={lined ? SELECTED : undefined} faded={rest === 'faded' && lit.size > 0 && !chosen && !drawing} />
       </group>
     );
   };
 
   return (
     <>
-      <div className="bar">
-        <div className="segmented" role="group" aria-label="Tool">
-          {(Object.keys(TOOLS) as Tool[]).map((name) => (
-            <button key={name} aria-pressed={name === tool} title={TOOLS[name].title} onClick={() => setTool(name)}>
-              {TOOLS[name].label}
-            </button>
-          ))}
-        </div>
-        <span>Show</span>
-        <div className="segmented" role="group" aria-label="Show">
-          {(Object.keys(RESTS) as Rest[]).map((name) => (
-            <button key={name} aria-pressed={name === rest} title={RESTS[name].title} onClick={() => showRest(name)}>
-              {RESTS[name].label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="bar">
-        <ViewButtons view={view} onChange={(name) => setView(name)} />
-        <button aria-pressed={spread > 0} title="Pull the boards apart to see how they go together" onClick={() => setSpread(spread ? 0 : 0.5)}>
-          Exploded view
-        </button>
-        {spread > 0 && (
-          <input type="range" aria-label="How far apart" min={0.1} max={1.5} step={0.1} value={spread} onChange={(e) => setSpread(Number(e.target.value))} />
-        )}
-        <div className="zoom" role="group" aria-label="Zoom and guides">
-          {flat && project.guides.length > 0 && <button onClick={() => setGuides([])}>Clear guides</button>}
-          {flat && (
-            <label>
-              <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} /> Guides
-            </label>
-          )}
-          <button aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1.25)}>
-            −
-          </button>
-          <output aria-label="Zoom level">{Math.round((fitScale / scale) * 100)}%</output>
-          <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(1 / 1.25)}>
-            +
-          </button>
-          <button title="Fit everything (0)" onClick={() => setZoom(view, null)}>
-            Fit
-          </button>
-        </div>
-      </div>
       <div className="stage">
         <div className="under">
           <Canvas orthographic>
@@ -891,7 +831,7 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
                   onPointerDown={(e) => begin(e, 'move', { id: t.id })}
                 />
                 {(flat || chosen || unfinished) && (
-                  <text x={x} y={y} fontSize={text} textAnchor="middle" dominantBaseline="middle">
+                  <text className="name" x={x} y={y} fontSize={text} textAnchor="middle" dominantBaseline="middle">
                     {t.name}
                   </text>
                 )}
@@ -950,6 +890,31 @@ export function Drawing({ selection, joints, joint, focusSize }: Props) {
               </button>
             </div>
           )}
+        </div>
+      </div>
+      <div className="viewbar">
+        <ViewButtons view={view} onChange={(name) => setView(name)} />
+        <div className="zoom" role="group" aria-label="Zoom and guides">
+          {flat && project.guides.length > 0 && (
+            <button className="quiet" onClick={() => setGuides([])}>
+              Clear guides
+            </button>
+          )}
+          {flat && (
+            <label className="check">
+              <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} /> Guides
+            </label>
+          )}
+          <button className="quiet" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1.25)}>
+            <Icon name="minus" />
+          </button>
+          <output aria-label="Zoom level">{Math.round((fitScale / scale) * 100)}%</output>
+          <button className="quiet" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(1 / 1.25)}>
+            <Icon name="plus" />
+          </button>
+          <button className="quiet" title="Fit everything (0)" onClick={() => setZoom(view, null)}>
+            <Icon name="fit" /> Fit
+          </button>
         </div>
       </div>
     </>

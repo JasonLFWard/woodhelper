@@ -16,9 +16,11 @@ Plans follow the design as it changes.
 
 ## Drawing controls
 
+Tools are in the bar across the top, with what to add and how much to show. The model is listed on the left, the properties of what is selected are on the right, and the view, guides and zoom are in the bar below the drawing. Hover over a button to see its shortcut.
+
 | Action | How |
 |---|---|
-| Look square on | **Front (XZ)**, **Top (XY)** or **Side (YZ)**, in the bar above the drawing |
+| Look square on | **Front (XZ)**, **Top (XY)** or **Side (YZ)**, in the bar below the drawing |
 | Turn the view | Middle-drag, right-drag or Alt-drag |
 | View cube (top right) | Drag it to turn the view. Click **Front**, **Right** or **Top** to look square on, **Back** or **Left** to look from there in 3D, or a corner dot for an angled view |
 | Pan | Hold Space and drag, or Shift with middle-drag |

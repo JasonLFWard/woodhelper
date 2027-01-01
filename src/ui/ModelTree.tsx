@@ -3,10 +3,11 @@ import { boardsIn } from '../core/design/groups';
 import { isUnfinished, resolveBuild } from '../core/design/generate';
 import { toggle, type Selection } from '../core/design/selection';
 import { buildProject } from '../core/joinery/build';
-import { createShape, findStock, partSection, type Build, type Shape } from '../core/model/project';
-import { formatLength, inches } from '../core/units/units';
+import { findStock, partSection, type Build, type Shape } from '../core/model/project';
+import { formatLength } from '../core/units/units';
+import { Icon, type IconName } from './Icon';
 import { usePieces, type Shown } from './pieces';
-import { nameOfAssembly, nextShapeName, useStore } from './store';
+import { nameOfAssembly, useStore } from './store';
 
 export const BUILDS: Record<Exclude<Build, 'auto'>, string> = {
   single: 'Single board',
@@ -16,34 +17,18 @@ export const BUILDS: Record<Exclude<Build, 'auto'>, string> = {
   cylinder: 'Cylinder or round top',
 };
 
-function AddPart() {
-  const stock = useStore((s) => s.project.stock);
-  const addPart = useStore((s) => s.addPart);
-  const [stockId, setStockId] = useState('2x4');
-  const options = (kind: 'board' | 'sheet', round = false) =>
-    stock
-      .filter((s) => s.kind === kind && (s.kind === 'board' && s.round === true) === round)
-      .map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-        </option>
-      ));
-  return (
-    <div className="row">
-      <select aria-label="Stock" value={stockId} onChange={(e) => setStockId(e.target.value)}>
-        <optgroup label="Lumber">{options('board')}</optgroup>
-        <optgroup label="Dowel rods">{options('board', true)}</optgroup>
-        <optgroup label="Plywood">{options('sheet')}</optgroup>
-      </select>
-      <button onClick={() => addPart(stockId)}>Add part</button>
-    </div>
-  );
-}
+const ICONS: Record<Exclude<Build, 'auto'>, IconName> = {
+  single: 'board',
+  panel: 'panel',
+  cabinet: 'box',
+  table: 'table',
+  cylinder: 'cylinder',
+};
 
 /** Everything in the project: assemblies, the pieces in them, and the boards of each piece. */
 export function ModelTree({ selection }: { selection: Selection }) {
   const project = useStore((s) => s.project);
-  const { pick, addShape } = useStore.getState();
+  const { pick } = useStore.getState();
   const pieces = usePieces();
   const [open, setOpen] = useState<string[]>([]);
   const { picked } = selection;
@@ -51,8 +36,9 @@ export function ModelTree({ selection }: { selection: Selection }) {
   const show = (mm: number) => formatLength(mm, project.units);
   const choose = (ids: string[], e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
     pick(e.shiftKey || e.ctrlKey || e.metaKey ? toggle(pieces, picked, ids) : ids);
-  const row = (id: string, name: string, detail: string) => (
-    <button aria-current={picked.includes(id)} onClick={(e) => choose([id], e)}>
+  const row = (id: string, name: string, detail: string, icon: IconName) => (
+    <button className="node" title={`${name}, ${detail}`} aria-current={picked.includes(id)} onClick={(e) => choose([id], e)}>
+      <Icon name={icon} />
       <strong>{name}</strong>
       <span>{detail}</span>
     </button>
@@ -63,7 +49,7 @@ export function ModelTree({ selection }: { selection: Selection }) {
     const across = stock.kind === 'sheet' ? ` × ${show(partSection(part, stock).width)}` : '';
     return (
       <li key={part.id} data-board={part.label}>
-        {row(part.id, name, `${stock.name} · ${show(cuts.get(part.id)?.length ?? part.length)}${across}`)}
+        {row(part.id, name, `${show(cuts.get(part.id)?.length ?? part.length)}${across} · ${stock.name}`, stock.kind === 'sheet' ? 'panel' : stock.round ? 'cylinder' : 'board')}
       </li>
     );
   };
@@ -81,10 +67,10 @@ export function ModelTree({ selection }: { selection: Selection }) {
               aria-label={`Boards of ${shape.name}`}
               onClick={() => setOpen(open.includes(shape.id) ? open.filter((id) => id !== shape.id) : [...open, shape.id])}
             >
-              {expanded ? '▾' : '▸'}
+              <Icon name="chevron" size={14} />
             </button>
           )}
-          {row(shape.id, shape.name, isUnfinished(shape) ? 'Needs a size' : BUILDS[resolveBuild(shape)])}
+          {row(shape.id, shape.name, isUnfinished(shape) ? 'Needs a size' : BUILDS[resolveBuild(shape)], ICONS[resolveBuild(shape)])}
         </div>
         {expanded && <ul>{boards.map((p) => board(p, shape))}</ul>}
       </li>
@@ -102,19 +88,12 @@ export function ModelTree({ selection }: { selection: Selection }) {
 
   return (
     <>
-      <button
-        onClick={() => {
-          const right = Math.max(0, ...pieces.map((p) => p.box.max[0] + inches(6)));
-          addShape(createShape([right, 0, 0], [inches(36), inches(12), inches(30)], nextShapeName(project.shapes)));
-        }}
-      >
-        Add a box
-      </button>
-      <AddPart />
+      {!pieces.length && !project.shapes.length && <p className="hint">Nothing here yet. Draw a box, or add one from the bar above.</p>}
       {assemblies.map(({ assembly, boards }) => (
         <section key={assembly.id} data-assembly={nameOfAssembly(assembly)}>
           <button className="group" title="Select the whole assembly" aria-current={assembly.members.every((id) => picked.includes(id))} onClick={(e) => choose(assembly.members, e)}>
-            {nameOfAssembly(assembly)}
+            <Icon name="assembly" />
+            <strong>{nameOfAssembly(assembly)}</strong>
             <span>{boards.length === 1 ? '1 board' : `${boards.length} boards`}</span>
           </button>
           <ul>

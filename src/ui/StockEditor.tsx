@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SheetSize, Stock } from '../core/lumber/catalog';
 import { formatLength, inches } from '../core/units/units';
+import { Icon } from './Icon';
 import { LengthInput } from './LengthInput';
 import { useStore } from './store';
 
@@ -74,10 +75,11 @@ export function StockEditor({ stock }: { stock: Stock }) {
           )}
           <PriceInput value={offer.price} onChange={(price) => setOffer(i, { price })} />
           <button
+            className="quiet"
             aria-label={`Remove ${formatLength(offer.length, units)}`}
             onClick={() => setOffers(offers.filter((_, j) => j !== i))}
           >
-            ×
+            <Icon name="close" size={14} />
           </button>
         </div>
       ))}

@@ -25,6 +25,7 @@ import { JointList, JointPanel, jointsOf } from './JointPanel';
 import { LengthInput } from './LengthInput';
 import { BUILDS, ModelTree } from './ModelTree';
 import { usePieces } from './pieces';
+import { Ribbon } from './Ribbon';
 import { nextShapeName, useStore } from './store';
 
 const AXIS_NAMES = ['Width', 'Depth', 'Height'];
@@ -83,7 +84,7 @@ function SizeFields({ picked, size, names, onChange }: { /** The pieces selected
                 aria-label={`Apply ${name.toLowerCase()} to all ${picked.length}`}
                 onClick={() => applyToAll(axis, name)}
               >
-                Apply to all {picked.length}
+                Apply to all
               </button>
             )}
           </div>
@@ -225,7 +226,7 @@ function ShapePanel({ shape, picked }: { shape: Shape; picked: string[] }) {
         ))}
       </details>
 
-      <div className="row">
+      <div className="row actions">
         <button
           onClick={() =>
             addShape(
@@ -241,7 +242,7 @@ function ShapePanel({ shape, picked }: { shape: Shape; picked: string[] }) {
         >
           Duplicate
         </button>
-        <button onClick={() => removePieces([shape.id])}>Delete</button>
+        <button className="danger" onClick={() => removePieces([shape.id])}>Delete</button>
         {parts.length > 0 && <UnlockButton shape={shape} />}
       </div>
     </>
@@ -285,7 +286,7 @@ function SelectionBar({ selection }: { selection: Selection }) {
             ))}
         </select>
       </label>
-      {whole && <button onClick={() => removePieces(picked)}>Delete all {picked.length}</button>}
+      {whole && <button className="danger" onClick={() => removePieces(picked)}>Delete all {picked.length}</button>}
     </div>
   );
 }
@@ -312,6 +313,55 @@ function SelectionPanel({ selection }: { selection: Selection }) {
   }
   if (part) return <PartPanel key={part.id} part={part} selection={selection} />;
   return board && owner ? <BoardPanel key={last} board={board} shape={owner} selection={selection} /> : null;
+}
+
+/** Shown while nothing is selected. */
+function Help() {
+  return (
+    <div className="help">
+      <p>Nothing is selected.</p>
+      <h3>Build</h3>
+      <dl>
+        <dt>
+          <kbd>B</kbd> <kbd>C</kbd>
+        </dt>
+        <dd>Draw a box or a cylinder, then type its sizes here</dd>
+        <dt>
+          <kbd>J</kbd>
+        </dt>
+        <dd>Join boards where they meet</dd>
+      </dl>
+      <h3>Select</h3>
+      <dl>
+        <dt>Click</dt>
+        <dd>Select a piece</dd>
+        <dt>Double-click</dt>
+        <dd>Work on one of its boards</dd>
+        <dt>
+          <kbd>Shift</kbd> click
+        </dt>
+        <dd>Add more, or drag a box round them. Several can be grouped into an assembly</dd>
+        <dt>
+          <kbd>Esc</kbd>
+        </dt>
+        <dd>Step back out</dd>
+      </dl>
+      <h3>Look around</h3>
+      <dl>
+        <dt>Right-drag</dt>
+        <dd>Turn the view, also with the middle button</dd>
+        <dt>
+          <kbd>Space</kbd> drag
+        </dt>
+        <dd>Move the view</dd>
+        <dt>Scroll</dt>
+        <dd>
+          Zoom. <kbd>0</kbd> fits everything
+        </dd>
+      </dl>
+      <p className="hint">The square-on views have rulers; drag a guide out of one.</p>
+    </div>
+  );
 }
 
 /** The whole workspace: draw pieces, work on their boards, group them and join them. */
@@ -363,61 +413,74 @@ export function DesignView() {
   );
 
   return (
-    <main>
-      <nav>
-        <ModelTree selection={selection} />
-        <LengthInput
-          label="Join pieces this close"
-          value={settings.touch}
-          signed
-          onChange={(touch) => touch !== undefined && updateProject({ settings: { ...settings, touch: Math.max(0, touch) } })}
-        />
-        <p className="hint">Gaps up to this size are closed when boards are worked out. Use 0 to build exactly as drawn.</p>
-      </nav>
-      <section className="viewport design">
-        <Drawing selection={selection} joints={joints} joint={joint} focusSize={focusSize} />
-      </section>
-      <aside ref={panel}>
-        {joint ? (
-          <>
-            <button onClick={() => setJoint(null)}>← All joints</button>
-            <JointPanel key={jointId} build={build} joints={copyable()} members={joint} />
-          </>
-        ) : tool === 'joints' ? (
-          <>
-            {only && <InsetPanel partId={only} />}
-            <AssemblyPanel selection={selection} joints />
-            <AddBack selection={selection} />
-            <h3>{selection.picked.length ? 'Joints of what is selected' : 'All joints'}</h3>
-            {jointList}
-          </>
-        ) : selection.picked.length ? (
-          <>
-            {selection.picked.length > 1 && <SelectionBar selection={selection} />}
-            <AssemblyPanel selection={selection} joints={false} />
-            <AddBack selection={selection} />
-            <SelectionPanel selection={selection} />
-            {selection.boards.size > 0 && (
-              <details>
-                <summary>Joints ({joints.length})</summary>
-                {jointList}
-              </details>
+    <>
+      <Ribbon selection={selection} joining={!!joint} />
+      <main>
+        <nav aria-label="Model">
+          <div className="panel-head">
+            <h2>Model</h2>
+            <span>{pieces.length === 1 ? '1 board' : `${pieces.length} boards`}</span>
+          </div>
+          <div className="panel-body tree">
+            <ModelTree selection={selection} />
+          </div>
+          <div className="panel-foot">
+            <LengthInput
+              label="Join pieces this close"
+              value={settings.touch}
+              signed
+              onChange={(touch) => touch !== undefined && updateProject({ settings: { ...settings, touch: Math.max(0, touch) } })}
+            />
+            <p className="hint">Gaps up to this size are closed when boards are worked out. Use 0 to build exactly as drawn.</p>
+          </div>
+        </nav>
+        <section className="viewport design">
+          <Drawing selection={selection} joints={joints} joint={joint} focusSize={focusSize} />
+        </section>
+        <aside ref={panel} aria-label="Properties">
+          <div className="panel-head">
+            <h2>{joint ? 'Joint' : tool === 'joints' ? 'Joinery' : 'Properties'}</h2>
+            {joint && (
+              <button className="quiet" onClick={() => setJoint(null)}>
+                ← All joints
+              </button>
             )}
-          </>
-        ) : (
-          <>
-            <p>Choose Draw box or Draw cylinder to add a piece, then type its sizes here.</p>
-            <p>Click a piece to select it, and double-click to work on one of its boards. Hold Shift to add more, or drag a box round them. Several can be grouped into an assembly.</p>
-            <p>Choose Joints to join boards where they meet.</p>
-            <p>Middle-drag or right-drag turns the view, Space and drag moves it, and scrolling zooms. The square-on views have rulers and guides.</p>
-          </>
-        )}
-        {build.warnings.map((warning) => (
-          <p key={warning} className="warning">
-            {warning}
-          </p>
-        ))}
-      </aside>
-    </main>
+          </div>
+          <div className="panel-body">
+            {joint ? (
+              <JointPanel key={jointId} build={build} joints={copyable()} members={joint} />
+            ) : tool === 'joints' ? (
+              <>
+                {only && <InsetPanel partId={only} />}
+                <AssemblyPanel selection={selection} joints />
+                <AddBack selection={selection} />
+                <h3>{selection.picked.length ? 'Joints of what is selected' : 'All joints'}</h3>
+                {jointList}
+              </>
+            ) : selection.picked.length ? (
+              <>
+                {selection.picked.length > 1 && <SelectionBar selection={selection} />}
+                <AssemblyPanel selection={selection} joints={false} />
+                <AddBack selection={selection} />
+                <SelectionPanel selection={selection} />
+                {selection.boards.size > 0 && (
+                  <details>
+                    <summary>Joints ({joints.length})</summary>
+                    {jointList}
+                  </details>
+                )}
+              </>
+            ) : (
+              <Help />
+            )}
+            {build.warnings.map((warning) => (
+              <p key={warning} className="warning">
+                {warning}
+              </p>
+            ))}
+          </div>
+        </aside>
+      </main>
+    </>
   );
 }

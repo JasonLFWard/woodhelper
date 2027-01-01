@@ -101,7 +101,7 @@ export function BoardPanel({ board, shape, selection }: { board: Shown; shape: S
       <InsetPanel partId={board.part.id} />
       <JointNotes part={board.part} />
       <p>This board is worked out from {shape.name}, so its size follows the drawing. Unlock the boards to cut or move them one at a time.</p>
-      <div className="row">
+      <div className="row actions">
         <button onClick={() => pick([shape.id])}>Edit {shape.name}</button>
         <UnlockButton shape={shape} />
       </div>

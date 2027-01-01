@@ -4,6 +4,7 @@ import { instructions } from '../core/instructions/instructions';
 import { buildProject } from '../core/joinery/build';
 import { buySheet, type Purchase } from '../core/nesting/pack';
 import { formatLength, inches } from '../core/units/units';
+import { Icon } from './Icon';
 import { LengthInput } from './LengthInput';
 import { useStepImages } from './StepImages';
 import { StockEditor } from './StockEditor';
@@ -42,136 +43,141 @@ export function PlansView() {
 
   if (!rows.length) {
     return (
-      <div className="plans">
-        <p>Nothing to cut yet. Draw something on the Design tab or add a part.</p>
+      <div className="desk">
+        <p className="empty">Nothing to cut yet. Draw something on the Design tab or add a part.</p>
       </div>
     );
   }
 
   return (
-    <div className="plans">
-      <div className="row settings">
+    <>
+      <div className="settings">
         <LengthInput label="Saw kerf" value={settings.kerf} signed onChange={(v) => v !== undefined && updateProject({ settings: { ...settings, kerf: Math.max(0, v) } })} />
         <LengthInput label="Trim off each board end" value={settings.endTrim} signed onChange={(v) => v !== undefined && updateProject({ settings: { ...settings, endTrim: Math.max(0, v) } })} />
-        <button onClick={() => window.print()}>Print</button>
+        <button className="primary" onClick={() => window.print()}>
+          <Icon name="print" /> Print
+        </button>
       </div>
-      <h1>{project.name}</h1>
+      <div className="desk">
+        <div className="plans">
+          <h1>{project.name}</h1>
 
-      {warnings.map((warning) => (
-        <p key={warning} className="warning">
-          {warning}
-        </p>
-      ))}
-      <h2>Cut list</h2>
-      <table data-testid="cut-list">
-        <thead>
-          <tr>
-            <th>Key</th>
-            <th>Qty</th>
-            <th>Stock</th>
-            <th>Length</th>
-            <th>Width</th>
-            <th>Thickness</th>
-            <th>Cuts and notes</th>
-            <th>Used for</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <td>{row.key}</td>
-              <td>{row.quantity}</td>
-              <td>{row.stockName}</td>
-              <td>
-                {show(row.length)}
-                {row.length - row.shortLength > 0.5 && <small> (short side {show(row.shortLength)})</small>}
-              </td>
-              <td>{show(row.width)}</td>
-              <td>{show(row.thickness)}</td>
-              <td>
-                {[...(row.ripped ? [`Rip to ${show(row.width)}`] : []), ...row.cuts, ...(row.grainLocked ? ['Grain along length'] : [])].join('; ')}
-                {row.errors.map((error) => (
-                  <div key={error} className="error">
-                    {error}
-                  </div>
-                ))}
-              </td>
-              <td>{row.labels.join(', ')}</td>
-            </tr>
+          {warnings.map((warning) => (
+            <p key={warning} className="warning">
+              {warning}
+            </p>
           ))}
-        </tbody>
-      </table>
-
-
-      <h2>Shopping list</h2>
-      {errors.length > 0 && (
-        <p className="error">Rows with errors ({errors.map((row) => row.key).join(', ')}) are left out until fixed.</p>
-      )}
-      <table data-testid="buy-sheet">
-        <thead>
-          <tr>
-            <th>Qty</th>
-            <th>Item</th>
-            <th>Size to buy</th>
-            <th>Price each</th>
-            <th>Cost</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={`${item.name} ${item.size}`}>
-              <td>{item.quantity}</td>
-              <td>{item.name}</td>
-              <td>{item.size}</td>
-              <td>{item.price === undefined ? '—' : money(item.price)}</td>
-              <td>{item.price === undefined ? '—' : money(item.price * item.quantity)}</td>
-            </tr>
-          ))}
-        </tbody>
-        {total > 0 && (
-          <tfoot>
-            <tr>
-              <th colSpan={4}>{unpriced ? 'Total of priced items' : 'Total before tax'}</th>
-              <th>{money(total)}</th>
-            </tr>
-          </tfoot>
-        )}
-      </table>
-      {hardware.length > 0 && (
-        <table data-testid="hardware">
-          <thead>
-            <tr>
-              <th>Qty</th>
-              <th>Hardware</th>
-            </tr>
-          </thead>
-          <tbody>
-            {hardware.map((item) => (
-              <tr key={item.name}>
-                <td>{item.count}</td>
-                <td>{item.name}</td>
+          <h2>Cut list</h2>
+          <table data-testid="cut-list">
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Qty</th>
+                <th>Stock</th>
+                <th>Length</th>
+                <th>Width</th>
+                <th>Thickness</th>
+                <th>Cuts and notes</th>
+                <th>Used for</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <p>Screws and dowels are listed only for joints chosen with the Joints tool on the Design tab. Glue and other hardware are not listed.</p>
-      <div className="stock-settings">
-        {project.stock
-          .filter((stock) => purchases.some((p) => p.stockId === stock.id))
-          .map((stock) => (
-            <StockEditor key={stock.id} stock={stock} />
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key}>
+                  <td>{row.key}</td>
+                  <td>{row.quantity}</td>
+                  <td>{row.stockName}</td>
+                  <td>
+                    {show(row.length)}
+                    {row.length - row.shortLength > 0.5 && <small> (short side {show(row.shortLength)})</small>}
+                  </td>
+                  <td>{show(row.width)}</td>
+                  <td>{show(row.thickness)}</td>
+                  <td>
+                    {[...(row.ripped ? [`Rip to ${show(row.width)}`] : []), ...row.cuts, ...(row.grainLocked ? ['Grain along length'] : [])].join('; ')}
+                    {row.errors.map((error) => (
+                      <div key={error} className="error">
+                        {error}
+                      </div>
+                    ))}
+                  </td>
+                  <td>{row.labels.join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <h2>Shopping list</h2>
+          {errors.length > 0 && (
+            <p className="error">Rows with errors ({errors.map((row) => row.key).join(', ')}) are left out until fixed.</p>
+          )}
+          <table data-testid="buy-sheet">
+            <thead>
+              <tr>
+                <th>Qty</th>
+                <th>Item</th>
+                <th>Size to buy</th>
+                <th>Price each</th>
+                <th>Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={`${item.name} ${item.size}`}>
+                  <td>{item.quantity}</td>
+                  <td>{item.name}</td>
+                  <td>{item.size}</td>
+                  <td>{item.price === undefined ? '—' : money(item.price)}</td>
+                  <td>{item.price === undefined ? '—' : money(item.price * item.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+            {total > 0 && (
+              <tfoot>
+                <tr>
+                  <th colSpan={4}>{unpriced ? 'Total of priced items' : 'Total before tax'}</th>
+                  <th>{money(total)}</th>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+          {hardware.length > 0 && (
+            <table data-testid="hardware">
+              <thead>
+                <tr>
+                  <th>Qty</th>
+                  <th>Hardware</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hardware.map((item) => (
+                  <tr key={item.name}>
+                    <td>{item.count}</td>
+                    <td>{item.name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p>Screws and dowels are listed only for joints chosen with the Joints tool on the Design tab. Glue and other hardware are not listed.</p>
+          <div className="stock-settings">
+            {project.stock
+              .filter((stock) => purchases.some((p) => p.stockId === stock.id))
+              .map((stock) => (
+                <StockEditor key={stock.id} stock={stock} />
+              ))}
+          </div>
+
+          <h2>Cutting diagrams</h2>
+          <p>Letters match the cut list. Shaded space is offcut.</p>
+          {purchases.map((purchase) => (
+            <Diagrams key={purchase.stockId} purchase={purchase} show={show} />
           ))}
+
+          <Assembly rows={rows} />
+        </div>
       </div>
-
-      <h2>Cutting diagrams</h2>
-      <p>Letters match the cut list. Shaded space is offcut.</p>
-      {purchases.map((purchase) => (
-        <Diagrams key={purchase.stockId} purchase={purchase} show={show} />
-      ))}
-
-      <Assembly rows={rows} />
-    </div>
+    </>
   );
 }
 

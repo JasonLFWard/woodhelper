@@ -4,6 +4,7 @@ import { parseProject } from '../core/model/serialize';
 import type { UnitSystem } from '../core/units/units';
 import { downloadProject } from '../storage/storage';
 import { DesignView } from './DesignView';
+import { Icon } from './Icon';
 import { PlansView } from './PlansView';
 import { useStore, type Tab } from './store';
 
@@ -34,17 +35,25 @@ function Toolbar() {
 
   return (
     <header>
-      <strong>Woodhelper</strong>
-      <input aria-label="Project name" value={project.name} onChange={(e) => updateProject({ name: e.target.value })} />
-      <button onClick={() => mayDiscard() && replaceProject(createProject())}>New</button>
-      <button onClick={() => fileInput.current?.click()}>Open…</button>
+      <strong className="brand">
+        <Icon name="logo" size={20} /> Woodhelper
+      </strong>
+      <input className="project-name" aria-label="Project name" title="Rename the project" value={project.name} onChange={(e) => updateProject({ name: e.target.value })} />
+      <button className="quiet" title="Start a new project" onClick={() => mayDiscard() && replaceProject(createProject())}>
+        <Icon name="new" /> New
+      </button>
+      <button className="quiet" title="Open a saved project file" onClick={() => fileInput.current?.click()}>
+        <Icon name="open" /> Open…
+      </button>
       <button
+        className="quiet"
+        title="Save the project to a file"
         onClick={() => {
           downloadProject(project);
           markExported();
         }}
       >
-        Save file
+        <Icon name="save" /> Save file
       </button>
       <input
         ref={fileInput}
@@ -58,22 +67,25 @@ function Toolbar() {
           if (file) void open(file);
         }}
       />
-      <button onClick={undo} disabled={!canUndo}>
-        Undo
+      <span className="divider" />
+      <button className="quiet" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={undo} disabled={!canUndo}>
+        <Icon name="undo" />
       </button>
-      <button onClick={redo} disabled={!canRedo}>
-        Redo
+      <button className="quiet" aria-label="Redo" title="Redo (Ctrl+Y)" onClick={redo} disabled={!canRedo}>
+        <Icon name="redo" />
       </button>
-      <div className="segmented" role="tablist">
+      <span className="status" title={unexported ? 'Changes not saved to a file' : undefined}>
+        {unexported ? 'Changes not saved to a file' : ''}
+      </span>
+      <div className="segmented tabs" role="tablist">
         {(Object.keys(TABS) as Tab[]).map((name) => (
           <button key={name} role="tab" aria-selected={name === tab} onClick={() => setTab(name)}>
             {TABS[name]}
           </button>
         ))}
       </div>
-      <span className="status">{unexported ? 'Changes not saved to a file' : ''}</span>
-      <label>
-        Units{' '}
+      <label className="units">
+        Units
         <select value={project.units} onChange={(e) => updateProject({ units: e.target.value as UnitSystem })}>
           <option value="imperial">Inches</option>
           <option value="metric">Millimetres</option>
@@ -110,7 +122,7 @@ export function App() {
       <Toolbar />
       {notice && (
         <div className="notice" role="alert">
-          {notice} <button onClick={() => useStore.getState().setNotice(null)}>Dismiss</button>
+          <span>{notice}</span> <button onClick={() => useStore.getState().setNotice(null)}>Dismiss</button>
         </div>
       )}
       {tab === 'design' && <DesignView />}
